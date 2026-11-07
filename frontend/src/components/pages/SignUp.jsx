@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mail, Lock, CircleUserRound, School, GraduationCap, BookOpen, Sparkles, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, CircleUserRound, School, GraduationCap, BookOpen, Sparkles, Eye, EyeOff, Check, X, Circle } from "lucide-react";
 
 // Fixed list of schools so the same school is always stored with the same spelling.
 const SCHOOL_OPTIONS = [
@@ -10,19 +10,7 @@ const SCHOOL_OPTIONS = [
 ];
 import logo from "../../assets/logo-white.png";
 import { signUp } from "../../services/api";
-
-function passwordStrength(pw) {
-  if (!pw) return { label: "", width: "0%", color: "transparent" };
-  let score = 0;
-  if (pw.length >= 8) score++;
-  if (pw.length >= 10) score++;
-  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
-  if (/[0-9]/.test(pw)) score++;
-  if (/[^A-Za-z0-9]/.test(pw)) score++;
-  if (score <= 1) return { label: "Weak", width: "33%", color: "#cc2936" };
-  if (score <= 3) return { label: "Okay", width: "66%", color: "#ffb800" };
-  return { label: "Strong", width: "100%", color: "#053225" };
-}
+import { evaluatePassword, firstPasswordError } from "../../utils/passwordPolicy";
 
 export default function SignUp() {
   const navigate = useNavigate();
@@ -40,7 +28,15 @@ export default function SignUp() {
   const [success, setSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const strength = passwordStrength(formData.password);
+  // NIST SP 800-63B-4 password checks (see utils/passwordPolicy.js). The name and
+  // email are passed in so the password can't be built from them.
+  const passwordCheck = evaluatePassword(formData.password, {
+    email: formData.email,
+    firstName: formData.firstName,
+    middleName: formData.middleName,
+    lastName: formData.lastName,
+  });
+  const passwordBlocked = formData.password.length > 0 && !passwordCheck.valid;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -59,8 +55,16 @@ export default function SignUp() {
       setError("Please fill in all required fields.");
       return;
     }
-    if (formData.password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    // The account cannot be created until the password meets the NIST rules.
+    // (The backend enforces the same rules, so this can't be bypassed.)
+    const passwordError = firstPasswordError(formData.password, {
+      email: formData.email,
+      firstName: formData.firstName,
+      middleName: formData.middleName,
+      lastName: formData.lastName,
+    });
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -208,7 +212,8 @@ export default function SignUp() {
                 <input
                   type={showPassword ? "text" : "password"}
                   name="password"
-                  placeholder="qwerty101"
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
                   value={formData.password}
                   onChange={handleChange}
                   className="flex-1 px-4 py-3 bg-white text-[#053225] placeholder-gray-400 focus:outline-none"
@@ -223,17 +228,31 @@ export default function SignUp() {
                 </button>
               </div>
               {formData.password && (
-                <div className="mt-1.5 px-1">
-                  <div className="h-1 w-full rounded-full bg-[#053225]/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: strength.width, backgroundColor: strength.color }}
-                    />
-                  </div>
-                  <p className="mt-1 text-[11px] text-[#053225]/60">
-                    Password strength: <span className="font-semibold">{strength.label}</span> · at least 8 characters
-                  </p>
-                </div>
+                <ul className="mt-2 space-y-1 px-1" aria-live="polite">
+                  {passwordCheck.checks
+                    .filter((c) => c.id !== "max" || !c.passed)
+                    .map((c) => (
+                      <li
+                        key={c.id}
+                        className={`flex items-start gap-1.5 text-[11px] ${
+                          c.passed ? "text-[#053225]" : "text-red-700"
+                        }`}
+                      >
+                        {c.passed ? (
+                          <Check size={13} className="mt-[1px] flex-shrink-0" />
+                        ) : (
+                          <X size={13} className="mt-[1px] flex-shrink-0" />
+                        )}
+                        <span>{c.label}</span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+              {!formData.password && (
+                <p className="mt-1.5 flex items-start gap-1.5 px-1 text-[11px] text-[#053225]/60">
+                  <Circle size={13} className="mt-[1px] flex-shrink-0" />
+                  <span>Tip: a passphrase of several random words is long, easy to remember, and strong. You don&apos;t need symbols or capital letters.</span>
+                </p>
               )}
             </div>
 
@@ -288,8 +307,8 @@ export default function SignUp() {
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={submitting}
-              className="group relative w-full overflow-hidden bg-[#053225] hover:bg-[#6e9277] text-white font-semibold py-3 px-4 rounded-lg transition duration-200 ease-in-out disabled:opacity-60"
+              disabled={submitting || passwordBlocked}
+              className="group relative w-full overflow-hidden bg-[#053225] hover:bg-[#6e9277] text-white font-semibold py-3 px-4 rounded-lg transition duration-200 ease-in-out disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <span className="relative z-10">{submitting ? "Creating account..." : "Sign Up"}</span>
               <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full" />

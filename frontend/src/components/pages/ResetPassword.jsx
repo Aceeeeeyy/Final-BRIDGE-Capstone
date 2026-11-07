@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Mail, Lock, ShieldCheck, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, ShieldCheck, Eye, EyeOff, Check, X } from "lucide-react";
 import logo from "../../assets/logo-white.png";
 import { forgotPassword, resetPassword } from "../../services/api";
+import { evaluatePassword, firstPasswordError } from "../../utils/passwordPolicy";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -63,6 +64,10 @@ export default function ResetPassword() {
     setInfo(data?.message ?? "A code has been sent to your email.");
   };
 
+  // NIST SP 800-63B-4 password checks (see utils/passwordPolicy.js); the backend enforces the same rules.
+  const passwordCheck = evaluatePassword(formData.newPassword, { email: formData.email });
+  const passwordBlocked = formData.newPassword.length > 0 && !passwordCheck.valid;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -73,9 +78,8 @@ export default function ResetPassword() {
     if (formData.code.length < 6 || formData.code.length > 10) {
       return setError("Enter the 6 to 10 digit code from your email.");
     }
-    if (formData.newPassword.length < 8) {
-      return setError("Password must be at least 8 characters.");
-    }
+    const passwordError = firstPasswordError(formData.newPassword, { email: cleanEmail });
+    if (passwordError) return setError(passwordError);
     if (formData.newPassword !== formData.confirmPassword) {
       return setError("Passwords do not match.");
     }
@@ -243,6 +247,27 @@ export default function ResetPassword() {
                       {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
                   </div>
+                  {formData.newPassword && (
+                    <ul className="space-y-1 px-1" aria-live="polite">
+                      {passwordCheck.checks
+                        .filter((c) => c.id !== "max" || !c.passed)
+                        .map((c) => (
+                          <li
+                            key={c.id}
+                            className={`flex items-start gap-1.5 text-[11px] ${
+                              c.passed ? "text-[#053225]" : "text-red-700"
+                            }`}
+                          >
+                            {c.passed ? (
+                              <Check size={13} className="mt-[1px] flex-shrink-0" />
+                            ) : (
+                              <X size={13} className="mt-[1px] flex-shrink-0" />
+                            )}
+                            <span>{c.label}</span>
+                          </li>
+                        ))}
+                    </ul>
+                  )}
                 </div>
 
                 {/* Confirm password */}
@@ -266,8 +291,8 @@ export default function ResetPassword() {
                 {/* Submit button */}
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="mt-4 w-full rounded-2xl bg-[#6e9277] px-4 py-3 text-base font-semibold text-white transition hover:bg-[#053225] disabled:opacity-70"
+                  disabled={submitting || passwordBlocked}
+                  className="mt-4 w-full rounded-2xl bg-[#6e9277] px-4 py-3 text-base font-semibold text-white transition hover:bg-[#053225] disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   {submitting ? "Resetting..." : "Reset Password"}
                 </button>

@@ -1,3 +1,14 @@
+# BRIDGE — NIST-aligned password rules at signup + button wording
+
+- **Sign Up now enforces NIST SP 800-63B-4 password rules** (password is one factor next to the emailed code, so the MFA minimum applies): at least 8 characters; up to 128 allowed (NIST requires accepting at least 64), spaces and any characters allowed; **no** forced symbol/uppercase/number rules; rejected if it is on the common/breached list (also with trailing digits/symbols or letter-for-symbol swaps such as `p@ssw0rd2026`), repetitive or sequential (`aaaaaaaa`, `12345678`, `abcd1234`), or built from the user's name, email, or "BRIDGE".
+- The Sign Up page shows a live checklist and the **Sign Up button stays disabled until the password passes**. The same check runs in the backend (`signupSchema`), so it cannot be bypassed by calling the API directly. The Reset Password page has the same live checklist and disabled button, and the reset-password route uses the same backend check.
+- The old strength meter (which rewarded symbols/uppercase) was removed; the "qwerty101" placeholder, which the new rules reject, is now "At least 8 characters".
+- Login Verification page: button text changed from "Verify & Log In" to "Verify and Log In".
+- Files: `frontend/src/utils/passwordPolicy.js` and `backend/src/utils/passwordPolicy.js` (new, identical), `SignUp.jsx`, `ResetPassword.jsx`, `VerifyLogin.jsx`, `backend/src/validation/schemas.js`, `backend/src/utils/__tests__/passwordPolicy.test.js` (new).
+- No new packages, no new environment variables, no database change.
+
+---
+
 # BRIDGE — Schools are independent (competencies, archives, admin access)
 
 Each school's data is now separate from every other school's. An Administrator still chooses their school at signup, but can only see and change data that belongs to that school.

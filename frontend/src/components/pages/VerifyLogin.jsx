@@ -170,7 +170,7 @@ export default function VerifyLogin({ onVerified = () => {} }) {
                   disabled={submitting}
                   className="mt-4 w-full rounded-2xl bg-[#6e9277] px-4 py-3 text-base font-semibold text-white transition hover:bg-[#053225] disabled:opacity-70"
                 >
-                  {submitting ? "Verifying..." : "Verify & Log In"}
+                  {submitting ? "Verifying..." : "Verify and Log In"}
                 </button>
               </form>
 

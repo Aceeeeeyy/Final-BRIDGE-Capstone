@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { firstPasswordError } from '../utils/passwordPolicy.js';
 
 /**
  * Express middleware factory: validates req.body against a zod schema.
@@ -30,6 +31,15 @@ export const signupSchema = z.object({
     ['Talon Elementary School', 'Talon 3 Elementary School', 'Pamplona Elementary School Central'],
     { errorMap: () => ({ message: 'Please select a valid school' }) }
   ),
+}).superRefine((data, ctx) => {
+  // NIST SP 800-63B-4 password rules (password is one factor of MFA: the emailed code).
+  const message = firstPasswordError(data.password, {
+    email: data.email,
+    firstName: data.firstName,
+    middleName: data.middleName,
+    lastName: data.lastName,
+  });
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['password'] });
 });
 
 export const loginSchema = z.object({
@@ -61,7 +71,11 @@ export const resetPasswordSchema = z.object({
 }).refine(
   (data) => data.newPassword.toLowerCase() !== data.email,
   { message: 'Password must not be the same as your email.', path: ['newPassword'] }
-);
+).superRefine((data, ctx) => {
+  // Same NIST rules as signup, so a weak password can't be slipped in via reset.
+  const message = firstPasswordError(data.newPassword, { email: data.email });
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['newPassword'] });
+});
 
 export const verifyEmailSchema = z.object({
   email: z.string().trim().toLowerCase().email('Invalid email address').max(255),
