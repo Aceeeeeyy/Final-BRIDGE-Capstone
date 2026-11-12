@@ -20,6 +20,19 @@ import {
 // - `onBack` prop returns to the previous screen.
 // - `onCreated({ assessmentId, assessmentTitle })` is called once the test is
 //   published (locked in and ready to receive CSV score uploads).
+// School years a test can be filed under. Each value is exactly what the
+// database/API expects: the text "YYYY-YYYY" with consecutive years.
+const SCHOOL_YEARS = ["2026-2027", "2027-2028", "2028-2029", "2029-2030"];
+
+// DepEd school year opens in June (same rule as computeSchoolYear in the backend).
+function currentSchoolYear(date = new Date()) {
+  const y = date.getFullYear();
+  const start = date.getMonth() >= 5 ? y : y - 1;
+  return `${start}-${start + 1}`;
+}
+// Pre-select the current school year when it is one of the choices.
+const DEFAULT_SCHOOL_YEAR = SCHOOL_YEARS.includes(currentSchoolYear()) ? currentSchoolYear() : "";
+
 const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) => {
   // ── Draft identity + lifecycle ──────────────────────────────────────────
   const [initializing, setInitializing] = useState(true);
@@ -37,10 +50,10 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
   const [assessmentTitle, setAssessmentTitle] = useState("");
   const [assessmentType, setAssessmentType] = useState(testType || "");
   const [term, setTerm] = useState("Term 1");
-  // DepEd school year (e.g. "2026-2027"). New tests default on the server to
-  // the current school year; it is editable so a test can be filed under the
-  // right year, which keeps the Competency Trend from mixing years together.
-  const [schoolYear, setSchoolYear] = useState("");
+  // DepEd school year (e.g. "2026-2027"), chosen from SCHOOL_YEARS. It decides
+  // which year the test is filed under, which keeps the Competency Trend from
+  // mixing years together. Starts on the current school year when available.
+  const [schoolYear, setSchoolYear] = useState(DEFAULT_SCHOOL_YEAR);
 
   // Autosave status for the title/term fields ("idle" | "saving" | "saved" | "error")
   const [draftSaveStatus, setDraftSaveStatus] = useState("idle");
@@ -146,6 +159,8 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
             assessmentTitle: "",
             assessmentType: testType,
             term: "Term 1",
+            // Send the pre-selected year so what the teacher sees is what is saved.
+            ...(DEFAULT_SCHOOL_YEAR ? { schoolYear: DEFAULT_SCHOOL_YEAR } : {}),
           });
         }
 
@@ -443,15 +458,22 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
             onChange={(e) => setAssessmentTitle(e.target.value)}
             className="col-span-2 rounded-lg p-3 bg-[#6E9277]/25 border border-[#053225]/30 text-[#053225] placeholder-[#053225]/50 focus:outline-none"
           />
-          <input
-            type="text"
-            inputMode="numeric"
-            placeholder="SY 2026-2027"
-            title="School year, e.g. 2026-2027"
+          <select
             value={schoolYear}
-            onChange={(e) => setSchoolYear(e.target.value.trim())}
-            className="rounded-lg p-3 bg-[#6E9277]/25 border border-[#053225]/30 text-[#053225] placeholder-[#053225]/50 focus:outline-none"
-          />
+            onChange={(e) => setSchoolYear(e.target.value)}
+            aria-label="School year"
+            title="School year"
+            className="rounded-lg p-3 bg-[#6E9277]/25 border border-[#053225]/30 text-[#053225] focus:outline-none"
+          >
+            {schoolYear === "" && <option value="" disabled>Select school year</option>}
+            {/* A test saved earlier under a year outside the list keeps showing it. */}
+            {schoolYear !== "" && !SCHOOL_YEARS.includes(schoolYear) && (
+              <option value={schoolYear}>SY {schoolYear}</option>
+            )}
+            {SCHOOL_YEARS.map((sy) => (
+              <option key={sy} value={sy}>SY {sy}</option>
+            ))}
+          </select>
           <select
             value={term}
             onChange={(e) => setTerm(e.target.value)}

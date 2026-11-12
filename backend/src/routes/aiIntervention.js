@@ -7,6 +7,7 @@ import { validateParams, uuidParamSchema } from '../middleware/validation.js';
 import { logAction } from '../utils/auditLog.js';
 import { getReportedStatus, getGapScope, hasEnoughEvidence, MIN_ITEMS_FOR_EVIDENCE } from '../utils/grading.js';
 import { fetchAll } from '../utils/fetchAll.js';
+import { aiGenerateLimiter } from '../middleware/rateLimiters.js';
 
 const MASTERY_CUTOFF = 80;
 
@@ -60,7 +61,7 @@ router.use(requireAuth);
 // This is what makes "the AI will not replace the professional judgment of
 // the educators" (Ch. I, Scope) an enforced workflow rather than a promise.
 // Body: { assessmentId, competencyId }
-router.post('/generate', validateBody(generateInterventionSchema), async (req, res) => {
+router.post('/generate', aiGenerateLimiter, validateBody(generateInterventionSchema), async (req, res) => {
   const { assessmentId, competencyId } = req.body;
 
   // Ownership check: only the creating teacher or an Administrator may generate
@@ -103,6 +104,10 @@ router.post('/generate', validateBody(generateInterventionSchema), async (req, r
     .select('assessment_title, term, assessment_type')
     .eq('assessment_id', assessmentId)
     .single();
+
+  if (!competency || !assessment) {
+    return res.status(404).json({ error: 'Assessment or competency not found.' });
+  }
 
   // ── 2. Build weakness summary ────────────────────────────────────────────
   // Status uses the same minimum-evidence rule as the dashboard, so the AI

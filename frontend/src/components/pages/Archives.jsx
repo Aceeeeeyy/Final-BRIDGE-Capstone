@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Funnel, ArrowUpNarrowWide, Loader2, Bot, GraduationCap, FileDown } from "lucide-react";
 import { listAllInterventions, getCurrentUser, exportInterventionsPdf } from "../../services/api";
 import RecommendationMarkdown from "../shared/RecommendationMarkdown";

@@ -29,7 +29,7 @@ export const signupSchema = z.object({
   role:       z.enum(['Teacher', 'Administrator']),
   schoolName: z.enum(
     ['Talon Elementary School', 'Talon 3 Elementary School', 'Pamplona Elementary School Central'],
-    { errorMap: () => ({ message: 'Please select a valid school' }) }
+    { message: 'Please select a valid school' }
   ),
 }).superRefine((data, ctx) => {
   // NIST SP 800-63B-4 password rules (password is one factor of MFA: the emailed code).
@@ -39,7 +39,7 @@ export const signupSchema = z.object({
     middleName: data.middleName,
     lastName: data.lastName,
   });
-  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['password'] });
+  if (message) ctx.addIssue({ code: 'custom', message, path: ['password'] });
 });
 
 export const loginSchema = z.object({
@@ -74,7 +74,7 @@ export const resetPasswordSchema = z.object({
 ).superRefine((data, ctx) => {
   // Same NIST rules as signup, so a weak password can't be slipped in via reset.
   const message = firstPasswordError(data.newPassword, { email: data.email });
-  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['newPassword'] });
+  if (message) ctx.addIssue({ code: 'custom', message, path: ['newPassword'] });
 });
 
 export const verifyEmailSchema = z.object({
@@ -87,18 +87,25 @@ export const resendVerificationSchema = z.object({
 });
 
 // ── Assessments ──────────────────────────────────────────────────────────────
+// DepEd school year stored as text "YYYY-YYYY" with consecutive years
+// (e.g. 2026-2027). The database column is plain TEXT, so this is the gatekeeper.
+const schoolYearSchema = z
+  .string()
+  .regex(/^\d{4}-\d{4}$/, 'School year must look like 2026-2027.')
+  .refine((v) => Number(v.slice(5)) === Number(v.slice(0, 4)) + 1, 'School year must be two consecutive years, e.g. 2026-2027.');
+
 export const createAssessmentSchema = z.object({
   assessmentTitle: z.string().trim().max(200).optional(),
   assessmentType:  z.enum(['Summative Test', 'Term Examination']),
   term:            z.enum(['Term 1', 'Term 2', 'Term 3']),
-  schoolYear:      z.string().regex(/^\d{4}-\d{4}$/, 'School year must look like 2026-2027.').optional(),
+  schoolYear:      schoolYearSchema.optional(),
 });
 
 export const updateAssessmentSchema = z.object({
   assessmentTitle: z.string().trim().max(200).optional(),
   assessmentType:  z.enum(['Summative Test', 'Term Examination']).optional(),
   term:            z.enum(['Term 1', 'Term 2', 'Term 3']).optional(),
-  schoolYear:      z.string().regex(/^\d{4}-\d{4}$/, 'School year must look like 2026-2027.').optional(),
+  schoolYear:      schoolYearSchema.optional(),
 });
 
 // Answer-choice wording (A/B/C/D...). Array index 0 = "A", 1 = "B", etc. —

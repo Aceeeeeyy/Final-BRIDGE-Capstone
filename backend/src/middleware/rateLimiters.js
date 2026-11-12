@@ -172,3 +172,16 @@ export const uploadLimiter = rateLimit({
   keyGenerator: (req) => req.user?.userId || ipKeyGenerator(req.ip),
   message: { error: 'Too many CSV uploads in a short period. Please wait a few minutes and try again.' },
 });
+
+// AI generation: every call is a paid request to an external AI provider, so
+// cap it per authenticated user (this runs after requireAuth). Generous enough
+// for a teacher regenerating a few competencies, tight enough to stop a loop
+// or a stolen token from running up the bill.
+export const aiGenerateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId || ipKeyGenerator(req.ip),
+  message: { error: 'Too many AI recommendation requests. Please wait a few minutes and try again.' },
+});

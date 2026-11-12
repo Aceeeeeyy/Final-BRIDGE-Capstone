@@ -37,6 +37,17 @@ function clearToken() {
   localStorage.removeItem('bridge-user');
 }
 
+// Fired when a logged-in session can no longer be kept alive (the refresh
+// token expired/was revoked). App.jsx listens for it and sends the user back
+// to the login page instead of leaving them on a dead, error-filled screen.
+export const SESSION_EXPIRED_EVENT = 'bridge:session-expired';
+export const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please log in again.';
+
+function expireSession() {
+  clearToken();
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}
+
 // Ensures concurrent 401s (e.g. several widgets fetching at once right as
 // the access token expires) trigger exactly ONE refresh call, not one per
 // request — refresh tokens rotate on use, so a second concurrent refresh
@@ -83,10 +94,15 @@ async function apiFetch(path, options = {}, _isRetry = false) {
   try {
     const res  = await fetch(`${BASE_URL}${path}`, { ...options, headers });
 
-    if (res.status === 401 && !_isRetry && getRefreshToken()) {
-      const refreshed = await refreshAccessToken();
+    // A 401 while we HAD an access token means it expired (or was revoked):
+    // try one silent refresh, and if that is impossible, end the session
+    // cleanly. (A 401 with no token, e.g. a wrong password on /auth/login,
+    // is just an ordinary error and falls through below.)
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
       if (refreshed) return apiFetch(path, options, true);
-      clearToken();
+      expireSession();
+      return { data: null, error: SESSION_EXPIRED_MESSAGE, code: 'SESSION_EXPIRED' };
     }
 
     const body = await res.json().catch(() => ({}));
@@ -108,10 +124,11 @@ async function apiUpload(path, formData, _isRetry = false) {
   try {
     const res  = await fetch(`${BASE_URL}${path}`, { method: 'POST', headers, body: formData });
 
-    if (res.status === 401 && !_isRetry && getRefreshToken()) {
-      const refreshed = await refreshAccessToken();
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
       if (refreshed) return apiUpload(path, formData, true);
-      clearToken();
+      expireSession();
+      return { data: null, error: SESSION_EXPIRED_MESSAGE, code: 'SESSION_EXPIRED' };
     }
 
     const body = await res.json().catch(() => ({}));
@@ -134,20 +151,46 @@ export async function signUp(payload) {
   return apiFetch('/auth/signup', { method: 'POST', body: JSON.stringify(payload) });
 }
 
+/** Stores the tokens + user returned by a completed login. */
+function storeSession(data) {
+  setToken(data.token);
+  setRefreshToken(data.refreshToken);
+  localStorage.setItem('bridge-user', JSON.stringify(data.user));
+}
+
 /**
- * Log in with email + password.
- * Saves the access token, refresh token, and user info to localStorage on success.
+ * Log in, step 1 of 2: email + password.
+ * On success the backend emails a one-time code and answers
+ * `{ requiresTwoFactor: true, email, challengeToken }`. Nothing is stored yet:
+ * finish with verifyLoginCode(). (If a response ever carries tokens directly,
+ * they are stored as before.)
  * @param {{ email, password }} payload
- * @returns {{ data: { token, refreshToken, user }, error }}
+ * @returns {{ data: { requiresTwoFactor, email, challengeToken } | { token, refreshToken, user }, error }}
  */
 export async function logIn(payload) {
   const result = await apiFetch('/auth/login', { method: 'POST', body: JSON.stringify(payload) });
-  if (result.data) {
-    setToken(result.data.token);
-    setRefreshToken(result.data.refreshToken);
-    localStorage.setItem('bridge-user', JSON.stringify(result.data.user));
-  }
+  if (result.data?.token) storeSession(result.data);
   return result;
+}
+
+/**
+ * Log in, step 2 of 2: the 6-digit code emailed after the password step.
+ * Saves the access token, refresh token, and user info to localStorage on success.
+ * @param {{ challengeToken, code }} payload
+ * @returns {{ data: { token, refreshToken, user }, error, code }}
+ */
+export async function verifyLoginCode({ challengeToken, code }) {
+  const result = await apiFetch('/auth/login/verify', { method: 'POST', body: JSON.stringify({ challengeToken, code }) });
+  if (result.data?.token) storeSession(result.data);
+  return result;
+}
+
+/**
+ * Email a fresh login code (needs the challengeToken from logIn()).
+ * @param {string} challengeToken
+ */
+export async function resendLoginCode(challengeToken) {
+  return apiFetch('/auth/login/resend-code', { method: 'POST', body: JSON.stringify({ challengeToken }) });
 }
 
 /** Sign out — revokes the refresh token server-side, then clears local storage. */
@@ -167,8 +210,31 @@ export function logOut() {
 
 /** Returns the current user object from localStorage (no API call). */
 export function getCurrentUser() {
-  const raw = localStorage.getItem('bridge-user');
-  return raw ? JSON.parse(raw) : null;
+  try {
+    const raw = localStorage.getItem('bridge-user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    // Corrupted/hand-edited storage: treat as logged out rather than crash on load.
+    clearToken();
+    return null;
+  }
+}
+
+/**
+ * Request a password-reset code by email. The backend always answers with the
+ * same generic message, whether or not the email is registered.
+ * @param {string} email
+ */
+export async function forgotPassword(email) {
+  return apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+/**
+ * Finish a password reset with the emailed code.
+ * @param {{ email, code, newPassword }} payload
+ */
+export async function resetPassword({ email, code, newPassword }) {
+  return apiFetch('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code, newPassword }) });
 }
 
 /**
@@ -246,7 +312,8 @@ export async function updateAssessmentDraft(assessmentId, payload) {
  * Saves a single question to the database immediately (called on every
  * "Add Question" click) — this is what makes question-building autosave.
  * @param {string} assessmentId
- * @param {{ questionText?: string, competencyId: string, correctAnswer: string }} payload
+ * @param {{ questionText?: string, competencyId: string, options?: string[], correctAnswer: string }} payload
+ *   `options[i]` is the wording for answer choice letter `String.fromCharCode(65 + i)` (0 = "A", 1 = "B", ...).
  */
 export async function addQuestion(assessmentId, payload) {
   return apiFetch(`/assessments/${assessmentId}/questions`, { method: 'POST', body: JSON.stringify(payload) });
@@ -375,6 +442,18 @@ export async function listInterventions(assessmentId) {
 }
 
 /**
+ * Identifies every competency actually covered by this assessment and
+ * returns a competency-level score analysis for each (average %, mastered
+ * vs. Learning Gap counts, whether it needs an intervention). Drives the AI
+ * Intervention screen so it reflects what THIS assessment covers — including
+ * assessments that mix two or more competencies — instead of the global
+ * competency list.
+ */
+export async function getCompetencyBreakdown(assessmentId) {
+  return apiFetch(`/ai-intervention/${assessmentId}/competency-breakdown`);
+}
+
+/**
  * Teacher review step: marks an AI-generated recommendation as Accepted,
  * Edited (with the teacher's own final wording), or Rejected. Required
  * before a recommendation is treated as the assessment's official
@@ -421,11 +500,12 @@ export async function deleteReport(reportId) {
 }
 
 /**
- * Exports a PDF of the AI Interventions for the given assessments and
- * triggers a browser download. Returns { error } — null on success.
- * @param {string[]} assessmentIds
+ * Exports a PDF of the selected AI Interventions (one entry per
+ * assessment + competency pair) and triggers a browser download.
+ * Returns { error } — null on success.
+ * @param {{assessmentId: string, competencyId: string}[]} selections
  */
-export async function exportInterventionsPdf(assessmentIds) {
+export async function exportInterventionsPdf(selections, _isRetry = false) {
   const token = getToken();
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -434,8 +514,19 @@ export async function exportInterventionsPdf(assessmentIds) {
     const res = await fetch(`${BASE_URL}/reports/export/ai-interventions`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ assessmentIds }),
+      body: JSON.stringify({ selections }),
     });
+
+    // On 401 (expired access token), attempt exactly one silent refresh +
+    // retry — the same pattern apiFetch uses. Without this, a PDF export
+    // attempted right at the 15-minute token boundary fails with a raw auth
+    // error instead of the seamless retry every other API call gets.
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
+      if (refreshed) return exportInterventionsPdf(selections, true);
+      expireSession();
+      return { error: SESSION_EXPIRED_MESSAGE };
+    }
 
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
@@ -469,21 +560,4 @@ export async function exportInterventionsPdf(assessmentIds) {
 export async function listAuditLogs({ limit = 50, offset = 0, action } = {}) {
   const qs = new URLSearchParams({ limit, offset, ...(action ? { action } : {}) });
   return apiFetch(`/audit-logs?${qs.toString()}`);
-}
-
-/**
- * Request a password-reset code by email. The backend always answers with the
- * same generic message, whether or not the email is registered.
- * @param {string} email
- */
-export async function forgotPassword(email) {
-  return apiFetch('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
-}
-
-/**
- * Finish a password reset with the emailed code.
- * @param {{ email, code, newPassword }} payload
- */
-export async function resetPassword({ email, code, newPassword }) {
-  return apiFetch('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code, newPassword }) });
 }

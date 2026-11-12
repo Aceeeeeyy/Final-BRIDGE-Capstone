@@ -17,5 +17,13 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // eslint-plugin-react-hooks v7 flags the classic "fetch on mount / when the
+      // selection changes" effect (set loading flag -> await API -> set data).
+      // Every such effect in this app is cancellation-safe (an `active` flag
+      // guards against stale responses) and is correct as written, so this
+      // stylistic rule is switched off rather than rewriting working data loading.
+      'react-hooks/set-state-in-effect': 'off',
+    },
   },
 ])

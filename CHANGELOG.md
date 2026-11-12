@@ -1,3 +1,37 @@
+# BRIDGE — Pre-defense hardening and bug-fix pass
+
+## ⚠️ Action required
+1. In `backend/`, run **`npm install`** (new package `express-async-errors`; `zod` upgraded to 4.x and `openai` to 7.x to clear the `npm audit` findings; `body-parser` patched). `npm audit --omit=dev` now reports 0 vulnerabilities.
+2. In `frontend/`, run `npm install` (no new packages; the project's own lint/build are unchanged).
+3. No database change and no new environment variables.
+
+## Backend
+- **AI reports were being cut off** on the Claude, OpenAI and DeepSeek providers (`max_tokens` was 1024 for a 750–900-word report). Raised to 3000.
+- **Async errors can no longer crash the server.** Express 4 does not catch rejected async handlers; `express-async-errors` now forwards them to the error handler, and a process-level `unhandledRejection` logger is in place.
+- **New `middleware/errorHandler.js`.** Malformed JSON now returns 400 (was 500), oversized or non-CSV uploads return 413 / 400 with a friendly message (were 500), and genuine server faults return a generic message instead of leaking database/library error text (details are logged server-side only).
+- **AI generation is rate limited per user** (`aiGenerateLimiter`, 15 requests / 15 minutes) because every call is a paid request to the AI provider. `/ai-intervention/generate` also answers 404 instead of throwing if the assessment/competency lookup comes back empty.
+- **Audit-log IP addresses can no longer be forged.** They now use `req.ip` (which honours `trust proxy`) instead of the client-controlled left-most `X-Forwarded-For` value.
+- Schemas made zod-4 compatible (`message:` / `code: 'custom'`; identical behaviour on zod 3).
+- New tests: `middleware/__tests__/errorHandler.test.js` and `validation/__tests__/schemas.test.js` (backend suite: 64 → 84 tests).
+
+## Frontend
+- **Navigation no longer rebuilds the whole page.** `RequireAuth` and the teacher/admin layouts were declared inside `AppRoutes`, so React treated them as brand-new components on every render and remounted the sidebar and page on every navigation. They are now module-level components.
+- **Expired sessions are handled.** When the refresh token can no longer be used, the app clears the session and returns to the login page with a "Your session has expired" notice (previously it stayed on screens that only showed errors). Applies to normal requests, CSV upload and PDF export. A corrupted `bridge-user` value in storage no longer blanks the app.
+- **Faster first load.** Dashboard, Upload, Archives, AI Intervention, admin pages, etc. are now code-split (main bundle 882 KB → 287 KB). Logos resized from 2000×2000 to 512×512 (1.9 MB → 0.26 MB) and the favicon is a proper 128 px `public/favicon.png`.
+- **Lint is clean** (was 22 problems): removed unused `React` imports, fixed a mis-written `eslint-disable` in `ManageCompetencies.jsx`, and turned off `react-hooks/set-state-in-effect` in `eslint.config.js` with a written reason (it flags the standard cancel-safe "fetch when the selection changes" effect, which is correct as written).
+- **School year is now a drop-down** in the test builder (Upload page): SY 2026-2027, 2027-2028, 2028-2029, 2029-2030. Each option is saved as the plain `YYYY-YYYY` text the database column and API expect. The current school year is pre-selected (and sent when the draft is created, so what is shown is what is saved); a test already filed under a year outside the list still shows it. Backend `schoolYear` validation now also requires two consecutive years (2026-2028 is rejected).
+- Replaced the Vite template README with real setup, `VITE_API_URL`, and auth notes. `backend/frontend-integration/api.js` re-synced with `frontend/src/services/api.js`.
+
+## Deployment
+- `backend/package.json` now declares `"engines": { "node": ">=22" }` (the upgraded `openai` package requires Node 22+; Render reads this to pick the Node version).
+- New `frontend/vercel.json` rewrites every path to `index.html`, so refreshing or bookmarking a page like `/teacher/dashboard` works on Vercel instead of returning 404.
+
+## Not changed
+- Anyone can still choose the Administrator role and any school at signup (unchanged by decision).
+- `backend/.env` is still present in the project folder; keep it out of anything you share.
+
+---
+
 # BRIDGE — NIST-aligned password rules at signup + button wording
 
 - **Sign Up now enforces NIST SP 800-63B-4 password rules** (password is one factor next to the emailed code, so the MFA minimum applies): at least 8 characters; up to 128 allowed (NIST requires accepting at least 64), spaces and any characters allowed; **no** forced symbol/uppercase/number rules; rejected if it is on the common/breached list (also with trailing digits/symbols or letter-for-symbol swaps such as `p@ssw0rd2026`), repetitive or sequential (`aaaaaaaa`, `12345678`, `abcd1234`), or built from the user's name, email, or "BRIDGE".

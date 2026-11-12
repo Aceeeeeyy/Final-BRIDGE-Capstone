@@ -4,7 +4,8 @@ import { Mail, Lock, GraduationCap, BookOpen, Sparkles, Eye, EyeOff, ShieldCheck
 import logo from "../../assets/logo-white.png";
 import { resendVerification } from "../../services/api";
 
-export default function LogIn({ onLogin = () => {} }) {
+// sessionExpired is set by App.jsx when a session ended on its own (refresh token expired).
+export default function LogIn({ onLogin = () => {}, sessionExpired = false }) {
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -116,6 +117,11 @@ export default function LogIn({ onLogin = () => {} }) {
 
           {/* Form section: email and password fields */}
           <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+            {sessionExpired && !error && (
+              <div className="rounded-2xl border border-[#d9c07a]/60 bg-[#fff8e1] px-4 py-3 text-sm text-[#053225]">
+                Your session has expired. Please log in again.
+              </div>
+            )}
             {error && (
               <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 {error}

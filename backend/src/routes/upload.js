@@ -17,7 +17,12 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
   fileFilter: (_req, file, cb) => {
     if (file.mimetype === 'text/csv' || file.originalname.endsWith('.csv')) cb(null, true);
-    else cb(new Error('Only CSV files are accepted.'));
+    else {
+      const err = new Error('Only CSV files are accepted.');
+      err.status = 400;
+      err.expose = true; // errorHandler returns this message as a 400, not a 500
+      cb(err);
+    }
   },
 });
 

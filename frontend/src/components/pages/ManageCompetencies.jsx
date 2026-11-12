@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Plus, Pencil, RotateCcw, Trash2, X, Check } from "lucide-react";
 import { getCompetencies, createCompetency, updateCompetency, retireCompetency } from "../../services/api";
 
@@ -33,7 +33,9 @@ const ManageCompetencies = () => {
     setLoading(false);
   }
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [includeInactive]);
+  // Reload whenever the "show retired" toggle changes (load() reads includeInactive).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [includeInactive]);
 
   async function handleAdd() {
     if (!newName.trim()) { setFormError("Competency name is required."); return; }

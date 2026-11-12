@@ -37,6 +37,17 @@ function clearToken() {
   localStorage.removeItem('bridge-user');
 }
 
+// Fired when a logged-in session can no longer be kept alive (the refresh
+// token expired/was revoked). App.jsx listens for it and sends the user back
+// to the login page instead of leaving them on a dead, error-filled screen.
+export const SESSION_EXPIRED_EVENT = 'bridge:session-expired';
+export const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please log in again.';
+
+function expireSession() {
+  clearToken();
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}
+
 // Ensures concurrent 401s (e.g. several widgets fetching at once right as
 // the access token expires) trigger exactly ONE refresh call, not one per
 // request — refresh tokens rotate on use, so a second concurrent refresh
@@ -83,10 +94,15 @@ async function apiFetch(path, options = {}, _isRetry = false) {
   try {
     const res  = await fetch(`${BASE_URL}${path}`, { ...options, headers });
 
-    if (res.status === 401 && !_isRetry && getRefreshToken()) {
-      const refreshed = await refreshAccessToken();
+    // A 401 while we HAD an access token means it expired (or was revoked):
+    // try one silent refresh, and if that is impossible, end the session
+    // cleanly. (A 401 with no token, e.g. a wrong password on /auth/login,
+    // is just an ordinary error and falls through below.)
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
       if (refreshed) return apiFetch(path, options, true);
-      clearToken();
+      expireSession();
+      return { data: null, error: SESSION_EXPIRED_MESSAGE, code: 'SESSION_EXPIRED' };
     }
 
     const body = await res.json().catch(() => ({}));
@@ -108,10 +124,11 @@ async function apiUpload(path, formData, _isRetry = false) {
   try {
     const res  = await fetch(`${BASE_URL}${path}`, { method: 'POST', headers, body: formData });
 
-    if (res.status === 401 && !_isRetry && getRefreshToken()) {
-      const refreshed = await refreshAccessToken();
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
       if (refreshed) return apiUpload(path, formData, true);
-      clearToken();
+      expireSession();
+      return { data: null, error: SESSION_EXPIRED_MESSAGE, code: 'SESSION_EXPIRED' };
     }
 
     const body = await res.json().catch(() => ({}));
@@ -193,8 +210,14 @@ export function logOut() {
 
 /** Returns the current user object from localStorage (no API call). */
 export function getCurrentUser() {
-  const raw = localStorage.getItem('bridge-user');
-  return raw ? JSON.parse(raw) : null;
+  try {
+    const raw = localStorage.getItem('bridge-user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    // Corrupted/hand-edited storage: treat as logged out rather than crash on load.
+    clearToken();
+    return null;
+  }
 }
 
 /**
@@ -498,10 +521,11 @@ export async function exportInterventionsPdf(selections, _isRetry = false) {
     // retry — the same pattern apiFetch uses. Without this, a PDF export
     // attempted right at the 15-minute token boundary fails with a raw auth
     // error instead of the seamless retry every other API call gets.
-    if (res.status === 401 && !_isRetry && getRefreshToken()) {
-      const refreshed = await refreshAccessToken();
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
       if (refreshed) return exportInterventionsPdf(selections, true);
-      clearToken();
+      expireSession();
+      return { error: SESSION_EXPIRED_MESSAGE };
     }
 
     if (!res.ok) {
