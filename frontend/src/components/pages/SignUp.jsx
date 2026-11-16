@@ -126,7 +126,7 @@ export default function SignUp() {
 
       <div className="relative w-full max-w-md">
         {/* Card Container */}
-        <div className="bg-[#F1FFF5]/70 rounded-3xl p-8 shadow-[0_28px_80px_-32px_rgba(15,23,42,0.55)] backdrop-blur-sm animate-card-glow">
+        <div className="bg-[#F1FFF5]/70 rounded-3xl p-5 sm:p-8 shadow-[0_28px_80px_-32px_rgba(15,23,42,0.55)] backdrop-blur-sm animate-card-glow">
           {/* Logo/Badge */}
           <div className="flex justify-center mb-6">
             <div className="relative w-20 h-20 flex items-center justify-center">
@@ -157,7 +157,7 @@ export default function SignUp() {
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* First / Middle / Last name */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="group flex items-center bg-white rounded-lg shadow-sm overflow-hidden ring-1 ring-transparent transition-all duration-300 focus-within:ring-2 focus-within:ring-[#6e9277] focus-within:shadow-md">
                 <CircleUserRound size={20} className="text-[#053225] ml-3 flex-shrink-0 transition-colors duration-300 group-focus-within:text-[#0a4a34]" />
                 <input

@@ -1,1 +1,12 @@
 @import "tailwindcss";
+
+/* Responsive safety nets: never let the page itself scroll sideways, and stop
+   iOS from inflating text size when the phone is rotated. `clip` (not `hidden`)
+   keeps position: sticky working on the mobile top bar. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  overflow-x: clip;
+}

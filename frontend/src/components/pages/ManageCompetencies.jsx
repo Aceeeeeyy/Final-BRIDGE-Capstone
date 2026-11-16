@@ -77,7 +77,7 @@ const ManageCompetencies = () => {
     <section className="space-y-6">
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="space-y-2">
-          <h1 className="text-3xl font-semibold text-slate-950">Manage Competencies</h1>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-slate-950">Manage Competencies</h1>
           <p className="max-w-2xl text-slate-600">
             Add, edit, or retire the English competencies teachers can select when building tests and
             generating AI interventions.
@@ -92,7 +92,7 @@ const ManageCompetencies = () => {
       </div>
 
       {showAddForm && (
-        <div className="rounded-2xl bg-[#053225]/10 p-6 space-y-3">
+        <div className="rounded-2xl bg-[#053225]/10 p-4 sm:p-6 space-y-3">
           <div className="grid sm:grid-cols-2 gap-3">
             <input
               value={newName}
@@ -161,13 +161,13 @@ const ManageCompetencies = () => {
                 ) : (
                   <div className="flex items-center justify-between gap-4 flex-wrap">
                     <div>
-                      <div className="font-semibold text-[#053225] flex items-center gap-2">
+                      <div className="font-semibold text-[#053225] flex flex-wrap items-center gap-2 break-words">
                         {c.competency_name}
                         {!c.is_active && <span className="text-xs font-medium text-slate-400 border border-slate-300 rounded-full px-2 py-0.5">Retired</span>}
                       </div>
                       {c.description && <div className="text-sm text-slate-600 mt-0.5">{c.description}</div>}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button onClick={() => startEdit(c)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#053225]/30 text-[#053225] text-xs font-semibold px-3 py-1.5 hover:bg-[#053225]/5">
                         <Pencil size={12} /> Edit
                       </button>

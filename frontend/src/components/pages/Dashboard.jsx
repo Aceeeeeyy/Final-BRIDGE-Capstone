@@ -49,7 +49,22 @@ const DESCRIPTOR_COLORS = {
   "Did Not Meet Expectations": "#cc2936",
 };
 
+// True while the viewport is at or below `maxWidth` px — used to shrink chart
+// axes that take pixel sizes (Tailwind classes can't reach inside the SVG).
+function useIsNarrow(maxWidth = 640) {
+  const query = `(max-width: ${maxWidth}px)`;
+  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = (e) => setNarrow(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [query]);
+  return narrow;
+}
+
 const Dashboard = () => {
+  const narrow = useIsNarrow(640);
   const [assessments, setAssessments] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [loadingAssessments, setLoadingAssessments] = useState(true);
@@ -235,16 +250,16 @@ const Dashboard = () => {
   }));
 
   return (
-    <div className="min-h-screen p-8 bg-[#f1fff5]">
+    <div className="min-h-screen p-0 sm:p-4 lg:p-8 bg-[#f1fff5]">
       <div className="mb-6 flex items-center justify-between flex-wrap gap-4">
-        <h1 className="text-3xl font-semibold text-slate-950">Dashboard</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-slate-950">Dashboard</h1>
 
         {/* Assessment picker */}
         {!loadingAssessments && assessments.length > 0 && (
           <select
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="rounded-lg border border-[#053225]/30 bg-white px-4 py-2 text-sm text-[#053225]"
+            className="w-full sm:w-auto max-w-full rounded-lg border border-[#053225]/30 bg-white px-4 py-2 text-sm text-[#053225]"
           >
             {assessments.map((a) => (
               <option key={a.assessment_id} value={a.assessment_id}>
@@ -279,8 +294,8 @@ const Dashboard = () => {
 
       {!loadingDashboard && dashboard && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-            <div className="xl:col-span-7 rounded-2xl bg-[#053225]/20 p-6 shadow-sm flex flex-col">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+            <div className="xl:col-span-7 rounded-2xl bg-[#053225]/20 p-4 sm:p-6 shadow-sm flex flex-col">
               <h2 className="text-lg font-semibold text-[#053225] mb-2">Percentage of English Competencies</h2>
               <div className="-mt-1 max-w-[560px] w-full mx-auto">
                 {competenciesData.length === 0 ? (
@@ -298,14 +313,14 @@ const Dashboard = () => {
                         <BarChart
                           data={competenciesData}
                           layout="vertical"
-                          margin={{ top: 8, right: 40, left: 8, bottom: 8 }}
+                          margin={{ top: 8, right: narrow ? 52 : 48, left: 0, bottom: 8 }}
                           barCategoryGap="30%"
                         >
                           <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="#05322520" />
                           <XAxis
                             type="number"
                             domain={[0, 100]}
-                            ticks={[0, 25, 50, 75, 100]}
+                            ticks={narrow ? [0, 50, 100] : [0, 25, 50, 75, 100]}
                             tickFormatter={(v) => `${v}%`}
                             axisLine={false}
                             tickLine={false}
@@ -314,7 +329,8 @@ const Dashboard = () => {
                           <YAxis
                             type="category"
                             dataKey="name"
-                            width={140}
+                            width={narrow ? 112 : 140}
+                            tickFormatter={(v) => (narrow && String(v).length > 17 ? `${String(v).slice(0, 16)}…` : v)}
                             axisLine={false}
                             tickLine={false}
                             tick={{ fontSize: 12, fill: "#053225" }}
@@ -375,12 +391,12 @@ const Dashboard = () => {
               )}
             </div>
 
-            <div className="xl:col-span-5 rounded-2xl bg-[#053225]/20 p-6 shadow-sm overflow-hidden">
+            <div className="xl:col-span-5 rounded-2xl bg-[#053225]/20 p-4 sm:p-6 shadow-sm overflow-hidden">
               <h2 className="text-lg font-semibold text-[#053225] mb-2">Percentage of Grade Descriptors</h2>
               {gradeData.every((g) => g.value === 0) ? (
                 <p className="text-sm text-[#053225]/60 text-center mt-8">No scores yet. Upload a CSV to populate this chart.</p>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-[180px_minmax(0,1fr)] gap-6 items-center -mt-1">
+                <div className="grid grid-cols-1 md:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-1 2xl:grid-cols-[180px_minmax(0,1fr)] gap-6 items-center -mt-1">
                   <div className="w-full md:w-[180px] h-[180px] mx-auto md:mx-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -408,20 +424,20 @@ const Dashboard = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            <div className="xl:col-span-8 min-h-0">
-              <div className="rounded-2xl bg-[#053225]/20 p-6 shadow-sm flex flex-col h-full min-h-0">
+          <div className="grid grid-cols-1 2xl:grid-cols-12 gap-4 sm:gap-6">
+            <div className="2xl:col-span-8 min-h-0">
+              <div className="rounded-2xl bg-[#053225]/20 p-4 sm:p-6 shadow-sm flex flex-col h-full min-h-0">
                 <div className="flex items-center justify-between mb-1">
-                  <h2 className="text-xl font-bold text-[#053225] text-center flex-1">Item Analysis</h2>
+                  <h2 className="text-lg sm:text-xl font-bold text-[#053225] text-center flex-1">Item Analysis</h2>
                 </div>
                 {itemAnalysis?.discriminationNote && (
                   <p className="text-[11px] text-[#053225]/60 text-center mb-3">{itemAnalysis.discriminationNote}</p>
                 )}
-                <div className="rounded-lg border border-[#053225]/10 bg-[#053225]/20 p-4 flex-1 min-h-0 overflow-hidden">
-                  <div className="hidden sm:grid grid-cols-12 gap-4 items-center font-semibold text-[#053225] text-sm px-3 py-2">
-                    <div className="col-span-5">Questions</div>
+                <div className="rounded-lg border border-[#053225]/10 bg-[#053225]/20 p-2 sm:p-4 flex-1 min-h-0 overflow-hidden">
+                  <div className="hidden sm:grid grid-cols-12 gap-3 items-center font-semibold text-[#053225] text-sm px-3 py-2">
+                    <div className="col-span-4">Questions</div>
                     <div className="col-span-2 text-center">Difficulty</div>
-                    <div className="col-span-2 text-center">Discrimination</div>
+                    <div className="col-span-3 text-center">Discrimination</div>
                     <div className="col-span-3 text-center">Status</div>
                   </div>
 
@@ -441,18 +457,18 @@ const Dashboard = () => {
                             <button
                               type="button"
                               onClick={() => setExpandedQuestion(isOpen ? null : it.questionNumber)}
-                              className="w-full grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center px-3 py-3 text-left"
+                              className="w-full grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center px-3 py-3 text-left"
                             >
-                              <div className="sm:col-span-5 text-sm text-black flex items-center gap-1">
+                              <div className="sm:col-span-4 text-sm text-black flex items-center gap-1 min-w-0 break-words">
                                 {isOpen ? <ChevronUp size={14} className="shrink-0 text-[#053225]/60" /> : <ChevronDown size={14} className="shrink-0 text-[#053225]/60" />}
                                 <span>{it.q}</span>
                               </div>
                               <div className="sm:col-span-2 sm:text-center text-sm font-semibold text-[#053225] pl-5 sm:pl-0">
-                                {it.difficultyPercentage}%
+                                <span className="sm:hidden text-xs font-normal text-[#053225]/60">Difficulty: </span>{it.difficultyPercentage}%
                                 <div className="text-[10px] font-normal text-[#053225]/60">{it.correct} correct / {it.wrong} wrong{itemAnalysis?.totalStudents ? ` of ${itemAnalysis.totalStudents}` : ""}</div>
                               </div>
-                              <div className="sm:col-span-2 sm:text-center text-sm font-semibold text-[#053225] pl-5 sm:pl-0">
-                                {it.discriminationIndex ?? "—"}
+                              <div className="sm:col-span-3 sm:text-center text-sm font-semibold text-[#053225] pl-5 sm:pl-0">
+                                <span className="sm:hidden text-xs font-normal text-[#053225]/60">Discrimination: </span>{it.discriminationIndex ?? "—"}
                               </div>
                               <div className="sm:col-span-3 flex sm:justify-center pl-5 sm:pl-0">
                                 <span
@@ -490,8 +506,8 @@ const Dashboard = () => {
               </div>
             </div>
 
-            <div className="xl:col-span-4 min-h-0">
-              <div className="rounded-2xl bg-[#053225]/20 p-6 shadow-sm flex flex-col h-full min-h-0">
+            <div className="2xl:col-span-4 min-h-0">
+              <div className="rounded-2xl bg-[#053225]/20 p-4 sm:p-6 shadow-sm flex flex-col h-full min-h-0">
                 <div className="flex items-center justify-center mb-3">
                   <Star className="w-10 h-10 text-[#053225]" />
                 </div>
@@ -519,7 +535,7 @@ const Dashboard = () => {
               One row per student (anonymized code), one cell per competency.
               This is the student-level answer to "who needs help with what":
               the bar chart above only shows class-wide averages. */}
-          <div className="rounded-2xl bg-[#053225]/20 p-6 shadow-sm">
+          <div className="rounded-2xl bg-[#053225]/20 p-4 sm:p-6 shadow-sm">
             <div className="flex items-center justify-between flex-wrap gap-3 mb-1">
               <h2 className="text-lg font-semibold text-[#053225]">Learning Gaps by Student and Competency</h2>
               <label className="inline-flex items-center gap-2 text-sm text-[#053225] cursor-pointer">
@@ -600,17 +616,17 @@ const Dashboard = () => {
               for, across all of this teacher's classes — so a teacher can
               see whether an intervention actually moved the needle, instead
               of only ever seeing one test's snapshot at a time. */}
-          <div className="rounded-2xl bg-[#053225]/20 p-6 shadow-sm">
+          <div className="rounded-2xl bg-[#053225]/20 p-4 sm:p-6 shadow-sm">
             <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-              <h2 className="text-lg font-semibold text-[#053225] flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-semibold text-[#053225] flex items-center gap-2">
                 <TrendingUp size={20} /> Competency Trend (Term 1–3)
               </h2>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 {competencies.length > 0 && (
                   <select
                     value={trendCompetencyId}
                     onChange={(e) => { setTrendCompetencyId(e.target.value); setTrendSchoolYear(""); setTrendSection(""); }}
-                    className="rounded-lg border border-[#053225]/30 bg-white px-3 py-1.5 text-sm text-[#053225]"
+                    className="min-w-0 max-w-full basis-full sm:basis-auto sm:flex-none rounded-lg border border-[#053225]/30 bg-white px-3 py-1.5 text-sm text-[#053225]"
                   >
                     {competencies.map((c) => (
                       <option key={c.competency_id} value={c.competency_id}>{c.competency_name}</option>
@@ -620,7 +636,7 @@ const Dashboard = () => {
                 <select
                   value={trendSchoolYear}
                   onChange={(e) => setTrendSchoolYear(e.target.value)}
-                  className="rounded-lg border border-[#053225]/30 bg-white px-3 py-1.5 text-sm text-[#053225]"
+                  className="min-w-0 max-w-full basis-full sm:basis-auto sm:flex-none rounded-lg border border-[#053225]/30 bg-white px-3 py-1.5 text-sm text-[#053225]"
                 >
                   <option value="">All school years</option>
                   {trendMeta.availableSchoolYears.map((y) => (
@@ -631,7 +647,7 @@ const Dashboard = () => {
                   <select
                     value={trendSection}
                     onChange={(e) => setTrendSection(e.target.value)}
-                    className="rounded-lg border border-[#053225]/30 bg-white px-3 py-1.5 text-sm text-[#053225]"
+                    className="min-w-0 max-w-full basis-full sm:basis-auto sm:flex-none rounded-lg border border-[#053225]/30 bg-white px-3 py-1.5 text-sm text-[#053225]"
                   >
                     <option value="">All sections</option>
                     {trendMeta.availableSections.map((sec) => (
@@ -653,10 +669,10 @@ const Dashboard = () => {
             ) : (
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={trend} margin={{ top: 16, right: 24, left: 0, bottom: 8 }}>
+                  <LineChart data={trend} margin={{ top: 16, right: narrow ? 12 : 24, left: 0, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#05322520" />
-                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} />
-                    <YAxis domain={[0, 100]} axisLine={false} tickLine={false} />
+                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11 }} minTickGap={12} tickFormatter={(v) => (narrow ? String(v).split(" SY")[0] : v)} />
+                    <YAxis domain={[0, 100]} axisLine={false} tickLine={false} width={narrow ? 34 : 60} />
                     <Tooltip
                       formatter={(v) => `${v}%`}
                       labelFormatter={(label, payload) => {

@@ -29,7 +29,7 @@ const AdminOverview = () => {
   return (
     <section className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold text-slate-950">School Overview</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-slate-950">School Overview</h1>
         <p className="max-w-2xl text-slate-600">
           A school-wide rollup across every teacher's completed assessments — competency mastery
           trends and at-risk classes at a glance.
@@ -63,7 +63,7 @@ const AdminOverview = () => {
           ) : (
             <>
               {/* Competency breakdown */}
-              <div className="rounded-2xl bg-[#053225]/20 p-6 shadow-sm">
+              <div className="rounded-2xl bg-[#053225]/20 p-4 sm:p-6 shadow-sm">
                 <h2 className="text-lg font-semibold text-[#053225] mb-4">Competency Mastery — School-wide</h2>
                 <div className="space-y-3">
                   {overview.competencyBreakdown.map((c) => (
@@ -84,24 +84,24 @@ const AdminOverview = () => {
               </div>
 
               {/* Per-teacher breakdown */}
-              <div className="rounded-2xl bg-white border border-[#053225]/10 p-6 shadow-sm">
+              <div className="rounded-2xl bg-white border border-[#053225]/10 p-4 sm:p-6 shadow-sm">
                 <h2 className="text-lg font-semibold text-[#053225] mb-4">Per-Teacher Breakdown</h2>
-                <div className="grid grid-cols-12 gap-4 items-center font-semibold text-[#053225] text-sm px-3 py-2 border-b border-[#053225]/10">
-                  <div className="col-span-4">Teacher</div>
-                  <div className="col-span-2 text-center">Assessments</div>
+                <div className="hidden sm:grid grid-cols-12 gap-2 items-center font-semibold text-[#053225] text-sm px-3 py-2 border-b border-[#053225]/10">
+                  <div className="col-span-3">Teacher</div>
+                  <div className="col-span-3 text-center">Assessments</div>
                   <div className="col-span-2 text-center">Students</div>
                   <div className="col-span-2 text-center">Avg. Score</div>
                   <div className="col-span-2 text-center">Status</div>
                 </div>
                 {overview.teacherBreakdown.map((t, i) => (
-                  <div key={i} className="grid grid-cols-12 gap-4 items-center px-3 py-3 border-b border-[#053225]/5">
-                    <div className="col-span-4 text-sm text-slate-800">{t.teacherName}</div>
-                    <div className="col-span-2 text-center text-sm text-[#053225]">{t.assessmentCount}</div>
-                    <div className="col-span-2 text-center text-sm text-[#053225]">{t.studentCount}</div>
-                    <div className="col-span-2 text-center text-sm font-semibold text-[#053225]">
-                      {t.averagePercentage != null ? `${t.averagePercentage}%` : "—"}
+                  <div key={i} className="grid grid-cols-2 sm:grid-cols-12 gap-x-4 gap-y-1 sm:gap-2 items-center px-3 py-3 border-b border-[#053225]/5">
+                    <div className="col-span-2 sm:col-span-3 text-sm font-semibold sm:font-normal text-slate-800 break-words">{t.teacherName}</div>
+                    <div className="sm:col-span-3 sm:text-center text-sm text-[#053225]"><span className="sm:hidden text-xs text-[#053225]/60">Assessments: </span>{t.assessmentCount}</div>
+                    <div className="sm:col-span-2 sm:text-center text-sm text-[#053225]"><span className="sm:hidden text-xs text-[#053225]/60">Students: </span>{t.studentCount}</div>
+                    <div className="sm:col-span-2 sm:text-center text-sm font-semibold text-[#053225]">
+                      <span className="sm:hidden text-xs font-normal text-[#053225]/60">Avg. score: </span>{t.averagePercentage != null ? `${t.averagePercentage}%` : "—"}
                     </div>
-                    <div className="col-span-2 text-center">
+                    <div className="sm:col-span-2 sm:text-center">
                       {t.averagePercentage == null ? (
                         <span className="text-xs text-slate-400">No scores yet</span>
                       ) : t.atRisk ? (

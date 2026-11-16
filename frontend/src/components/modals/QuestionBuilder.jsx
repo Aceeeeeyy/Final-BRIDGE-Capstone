@@ -397,16 +397,16 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
   }
 
   return (
-    <div className="flex p-6 gap-6">
+    <div className="flex flex-col lg:flex-row p-0 sm:p-2 lg:p-6 gap-6">
       {/* Main content area */}
-      <div className="flex-1">
-        <div className="flex items-center justify-between mb-6">
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
           <div className="flex items-center gap-4">
             <button onClick={handleBack} className="p-2 rounded-md hover:bg-[#053225]/10 transition">
               <ArrowLeft />
             </button>
             <div>
-              <h1 className="text-2xl text-[#053225] font-semibold">Create Questions</h1>
+              <h1 className="text-xl sm:text-2xl text-[#053225] font-semibold">Create Questions</h1>
               <div className="text-sm text-[#053225]">Test type: {assessmentType || "-"}</div>
             </div>
           </div>
@@ -450,13 +450,13 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
 
         <fieldset disabled={locked} className={`border-0 p-0 m-0 min-w-0 ${locked ? "opacity-60" : ""}`}>
         {/* Assessment title + term */}
-        <div className="grid grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-4">
           <input
             type="text"
             placeholder="Test title (e.g. Quiz 1: Verb Tenses)"
             value={assessmentTitle}
             onChange={(e) => setAssessmentTitle(e.target.value)}
-            className="col-span-2 rounded-lg p-3 bg-[#6E9277]/25 border border-[#053225]/30 text-[#053225] placeholder-[#053225]/50 focus:outline-none"
+            className="sm:col-span-2 rounded-lg p-3 bg-[#6E9277]/25 border border-[#053225]/30 text-[#053225] placeholder-[#053225]/50 focus:outline-none"
           />
           <select
             value={schoolYear}
@@ -545,7 +545,7 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
                 value={opt}
                 onChange={(e) => updateOption(i, e.target.value)}
                 placeholder={`Option ${String.fromCharCode(65 + i)} text`}
-                className="flex-1 bg-transparent outline-none"
+                className="flex-1 min-w-0 bg-transparent outline-none"
               />
             </label>
           ))}
@@ -558,7 +558,7 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
         )}
 
         {/* Edit & Save Buttons */}
-        <div className="flex gap-4 mb-4">
+        <div className="flex flex-wrap gap-3 sm:gap-4 mb-4">
           <button
             onClick={resetForm}
             className="inline-flex items-center gap-2 px-6 py-3 bg-[#6E9277] text-[#F1FFF5] rounded-lg font-semibold hover:bg-[#053225] transition"
@@ -602,7 +602,7 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
       </div>
 
       {/* Right side panel: list of saved questions*/}
-      <aside className="w-80 border-l pl-6 flex flex-col border-[#053225]/20">
+      <aside className="w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l pt-6 lg:pt-0 lg:pl-6 flex flex-col border-[#053225]/20">
         <div className="mb-4">
           <h3 className="text-lg font-semibold">Questions</h3>
         </div>

@@ -91,7 +91,7 @@ export default function LogIn({ onLogin = () => {}, sessionExpired = false }) {
       {/* Page wrapper*/}
       <div className="relative w-full max-w-md">
         {/* Card container*/}
-        <div className="relative rounded-[28px] bg-[#d4e2cc]/95 border border-white/60 pt-14 px-8 pb-8 shadow-[0_28px_80px_-32px_rgba(15,23,42,0.55)] backdrop-blur-sm animate-card-glow">
+        <div className="relative rounded-[28px] bg-[#d4e2cc]/95 border border-white/60 pt-14 px-5 sm:px-8 pb-8 shadow-[0_28px_80px_-32px_rgba(15,23,42,0.55)] backdrop-blur-sm animate-card-glow">
           {/* Logo badge*/}
           <div className="absolute left-1/2 top-8 -translate-x-1/2">
             <div className="absolute inset-0 rounded-full bg-[#d9c07a]/40 blur-xl animate-pulse-slow" />

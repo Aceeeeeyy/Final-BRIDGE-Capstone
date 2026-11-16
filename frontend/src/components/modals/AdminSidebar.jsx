@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { Archive, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
+import { Archive, LayoutDashboard, ListChecks, LogOut, X } from "lucide-react";
 import logo from "../../assets/logo-white.png";
 
 const NAV_ITEMS = [
@@ -8,11 +8,25 @@ const NAV_ITEMS = [
 	{ to: "/admin/archives",     label: "Archives",              icon: Archive },
 ];
 
-export default function AdminSidebar({ onSignOut, user }) {
+export default function AdminSidebar({ onSignOut, user, open = false, onClose }) {
 	const location = useLocation();
 
 	return (
-		<aside className="fixed left-0 top-0 z-20 flex h-screen w-[240px] flex-col justify-between bg-[#7b966f] px-4 py-6 text-slate-900 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.25)]">
+		<aside
+			id="app-sidebar"
+			className={`fixed left-0 top-0 z-40 flex h-dvh w-[260px] max-w-[85vw] flex-col justify-between overflow-y-auto bg-[#7b966f] px-4 py-6 text-slate-900 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.25)] transition-[transform,visibility] duration-300 ease-out lg:visible lg:z-20 lg:w-[240px] lg:max-w-none lg:translate-x-0 ${
+				open ? "visible translate-x-0" : "invisible -translate-x-full"
+			}`}
+		>
+			<button
+				type="button"
+				onClick={onClose}
+				aria-label="Close navigation menu"
+				className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white transition hover:bg-white/25 lg:hidden"
+			>
+				<X size={18} />
+			</button>
+
 			<div className="space-y-8">
 				<div className="space-y-4 text-center">
 					<div className="mx-auto h-24 w-24 overflow-hidden rounded-full bg-white p-3 shadow-lg shadow-slate-950/10">
@@ -34,6 +48,7 @@ export default function AdminSidebar({ onSignOut, user }) {
 						<Link
 							key={to}
 							to={to}
+							onClick={onClose}
 							className={`flex items-center gap-3 rounded-[20px] px-4 py-3 text-sm font-semibold transition ${
 								location.pathname === to
 									? "bg-[#053225] text-white shadow-[0_14px_30px_-20px_rgba(15,23,42,0.35)]"

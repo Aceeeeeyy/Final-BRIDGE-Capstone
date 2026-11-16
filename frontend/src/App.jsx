@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { Suspense, lazy, useState, useEffect } from "react";
+import { Menu } from "lucide-react";
 
 // Public pages the visitor lands on first stay in the main bundle.
 import Landing from "./components/pages/Landing";
@@ -23,6 +24,7 @@ const ManageCompetencies = lazy(() => import("./components/pages/ManageCompetenc
 // SIDEBAR IMPORTS
 import TeacherSidebar from "./components/modals/TeacherSidebar";
 import AdminSidebar from "./components/modals/AdminSidebar";
+import logo from "./assets/logo-white.png";
 
 // API
 import { logIn, logOut, getCurrentUser, SESSION_EXPIRED_EVENT } from "./services/api";
@@ -57,11 +59,60 @@ function RequireAuth({ authUser, allowedRoles, children }) {
   return children;
 }
 
+// Below the `lg` breakpoint (1024px) the sidebar turns into a slide-in drawer that
+// is opened from a sticky top bar; from `lg` up it is the fixed 240px column.
 function Layout({ Sidebar, authUser, onSignOut }) {
+  const [navOpen, setNavOpen] = useState(false);
+
+  // While the drawer is open: Esc closes it, the page behind it can't scroll, and
+  // it closes by itself if the window is widened into desktop size.
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setNavOpen(false); };
+    const onResize = () => { if (window.innerWidth >= 1024) setNavOpen(false); };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [navOpen]);
+
   return (
     <div className="min-h-screen bg-[#f1fff5]">
-      <Sidebar onSignOut={onSignOut} user={authUser} />
-      <main className="p-6" style={{ marginLeft: "calc(240px + 37px)", width: "calc(100% - (240px + 37px))" }}>
+      {/* Mobile / tablet top bar */}
+      <header className="sticky top-0 z-30 flex items-center gap-3 bg-[#7b966f] px-4 py-3 text-white shadow-md lg:hidden">
+        <button
+          type="button"
+          onClick={() => setNavOpen(true)}
+          aria-label="Open navigation menu"
+          aria-controls="app-sidebar"
+          aria-expanded={navOpen}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/15 transition hover:bg-white/25"
+        >
+          <Menu size={22} />
+        </button>
+        <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white p-1">
+          <img src={logo} alt="" className="h-full w-full object-contain" />
+        </span>
+        <span className="text-lg font-bold tracking-[0.18em]">BRIDGE</span>
+      </header>
+
+      {/* Dim backdrop behind the open drawer */}
+      {navOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          onClick={() => setNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <Sidebar open={navOpen} onClose={() => setNavOpen(false)} onSignOut={onSignOut} user={authUser} />
+
+      <main className="min-w-0 p-3 sm:p-6 lg:ml-[277px] lg:w-[calc(100%-277px)]">
         <Suspense fallback={<PageLoading />}>
           <Outlet />
         </Suspense>

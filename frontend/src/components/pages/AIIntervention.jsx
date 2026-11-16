@@ -156,7 +156,7 @@ const AIIntervention = () => {
   return (
     <section className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold text-slate-950">AI Intervention</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-slate-950">AI Intervention</h1>
         <p className="text-slate-600">
           Pick an assessment below — BRIDGE identifies every competency it covers and analyzes each one
           separately, so a test mixing two or more competencies gets a recommendation drafted for each one
@@ -197,8 +197,8 @@ const AIIntervention = () => {
           ) : (
             <>
               {/* Assessment selector */}
-              <div className="rounded-2xl bg-[#053225]/10 p-6 flex flex-wrap gap-4 items-end">
-                <div className="flex-1 min-w-[220px]">
+              <div className="rounded-2xl bg-[#053225]/10 p-4 sm:p-6 flex flex-wrap gap-4 items-end">
+                <div className="w-full basis-full sm:basis-0 sm:flex-1 sm:min-w-[220px]">
                   <label className="block text-sm font-medium text-[#053225] mb-1">Assessment</label>
                   <select
                     value={assessmentId}
@@ -217,7 +217,7 @@ const AIIntervention = () => {
                   <button
                     onClick={handleGenerateAllGaps}
                     disabled={bulkGenerating || pendingGapCount === 0}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#053225] text-[#F1FFF5] font-semibold px-6 py-2.5 hover:bg-[#6E9277] transition disabled:opacity-60"
+                    className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#053225] text-[#F1FFF5] font-semibold px-6 py-2.5 hover:bg-[#6E9277] transition disabled:opacity-60"
                   >
                     {bulkGenerating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
                     {bulkGenerating

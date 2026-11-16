@@ -142,9 +142,9 @@ const Upload = () => {
   const completedTests = tests.filter((t) => t.status === "Completed");
 
   return (
-    <section className="p-6">
+    <section className="p-0 sm:p-2 lg:p-6">
       <div className="mb-6">
-        <h1 className="text-3xl text-[#053225] font-semibold">Upload</h1>
+        <h1 className="text-2xl sm:text-3xl text-[#053225] font-semibold">Upload</h1>
       </div>
 
       {/* Notice Message */}
@@ -155,18 +155,18 @@ const Upload = () => {
       </div>
 
       {/* Test type  */}
-      <div className="rounded-2xl bg-[#6E9277]/50 p-10 mb-8 shadow-inner">
+      <div className="rounded-2xl bg-[#6E9277]/50 p-5 sm:p-10 mb-8 shadow-inner">
         <h2 className="text-center text-xl text-[#053225] font-semibold mb-6">Please select the type of test you're creating:</h2>
-        <div className="flex justify-center gap-8">
+        <div className="flex flex-col sm:flex-row justify-center gap-4 sm:gap-8">
           <button
             onClick={() => startCreating("Summative Test")}
-            className="rounded-lg bg-[#6E9277] px-10 py-4 text-lg text-[#F1FFF5] font-semibold shadow-md hover:bg-[#053225] transition"
+            className="rounded-lg bg-[#6E9277] px-6 sm:px-10 py-4 text-lg text-[#F1FFF5] font-semibold shadow-md hover:bg-[#053225] transition"
           >
             Summative Test
           </button>
           <button
             onClick={() => startCreating("Term Examination")}
-            className="rounded-lg bg-[#6E9277] px-10 py-4 text-lg text-[#F1FFF5] font-semibold shadow-md hover:bg-[#053225] transition"
+            className="rounded-lg bg-[#6E9277] px-6 sm:px-10 py-4 text-lg text-[#F1FFF5] font-semibold shadow-md hover:bg-[#053225] transition"
           >
             Term Examination
           </button>
@@ -174,7 +174,7 @@ const Upload = () => {
       </div>
 
       {/* My Tests */}
-      <div className="rounded-2xl bg-white border border-[#053225]/15 p-6 mb-8">
+      <div className="rounded-2xl bg-white border border-[#053225]/15 p-4 sm:p-6 mb-8">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl text-[#053225] font-semibold">My Tests</h2>
           <button onClick={refreshTests} className="inline-flex items-center gap-1 text-sm text-[#053225] hover:underline">
@@ -199,7 +199,7 @@ const Upload = () => {
         )}
 
         {!loadingTests && tests.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {/* Drafts */}
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-[#053225] mb-2">
@@ -302,15 +302,15 @@ const Upload = () => {
       {/* Currently selected assessment indicator */}
       {selected && (
         <div className="rounded-xl border border-[#053225]/30 bg-white p-4 mb-6 flex items-center gap-3">
-          <CheckCircle2 className="text-[#053225]" size={20} />
-          <p className="text-sm text-[#053225]">
+          <CheckCircle2 className="text-[#053225] shrink-0" size={20} />
+          <p className="min-w-0 break-words text-sm text-[#053225]">
             Ready to upload scores for: <span className="font-semibold">{selected.assessmentTitle}</span>
           </p>
         </div>
       )}
 
       {/* CSV upload */}
-      <div className="rounded-2xl bg-[#053225]/50 p-10 flex flex-col items-center gap-6">
+      <div className="rounded-2xl bg-[#053225]/50 p-5 sm:p-10 flex flex-col items-center gap-6">
         <h3 className="text-center text-xl text-[#F1FFF5] font-semibold">Done with the exams? Upload test scores here:</h3>
         <p className="text-center text-sm text-[#F1FFF5]/80 -mt-3">
           Export the results from ZipGrade as a CSV ("Export Data" &rarr; CSV) and upload it here. Works for any
@@ -348,7 +348,7 @@ const Upload = () => {
             <p className="font-semibold mb-2">⚠ Key mismatch detected</p>
             <p className="mb-2">{keyWarning}</p>
             {keyMismatches.length > 0 && (
-              <table className="w-full text-xs mt-2">
+              <div className="overflow-x-auto"><table className="w-full text-xs mt-2">
                 <thead>
                   <tr className="text-left border-b border-amber-400">
                     <th className="py-1 pr-2">Item</th>
@@ -365,7 +365,7 @@ const Upload = () => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </div>
         )}

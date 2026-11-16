@@ -43,7 +43,7 @@ export default function ForgotPassword() {
       />
 
       <div className="relative w-full max-w-md">
-        <div className="relative rounded-[28px] bg-[#d4e2cc]/95 border border-white/60 pt-14 px-8 pb-8 shadow-[0_28px_80px_-32px_rgba(15,23,42,0.55)] backdrop-blur-sm">
+        <div className="relative rounded-[28px] bg-[#d4e2cc]/95 border border-white/60 pt-14 px-5 sm:px-8 pb-8 shadow-[0_28px_80px_-32px_rgba(15,23,42,0.55)] backdrop-blur-sm">
           {/* Logo badge */}
           <div className="absolute left-1/2 top-8 -translate-x-1/2">
             <div className="relative w-24 h-24 rounded-full bg-white/95 border border-white shadow-lg flex items-center justify-center">
