@@ -417,6 +417,209 @@ function renderRecommendation(doc, markdown, x, width) {
   }
 }
 
+// ── Consolidated summary (for the English Coordinator / Head of English) ─────
+/** Generic table: cols = [{ label, w (fraction), align?, bold?, text(row), color?(row) }]. */
+function drawTable(doc, x, width, cols, rows) {
+  const pad = 7;
+  const widths = cols.map((c) => width * c.w);
+
+  const drawHeader = () => {
+    ensureSpace(doc, 26);
+    const y = doc.y;
+    doc.rect(x, y, width, 20).fill(C.panel);
+    let cx = x;
+    cols.forEach((c, i) => {
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(C.muted)
+        .text(c.label.toUpperCase(), cx + pad, y + 6, { width: widths[i] - pad * 2, align: c.align || 'left', lineBreak: false, characterSpacing: 0.4 });
+      cx += widths[i];
+    });
+    doc.y = y + 22;
+  };
+
+  drawHeader();
+  rows.forEach((r) => {
+    doc.font('Helvetica-Bold').fontSize(9.5);
+    const firstH = doc.heightOfString(String(cols[0].text(r)), { width: widths[0] - pad * 2 });
+    const h = Math.max(22, firstH + 12);
+    if (doc.y + h > bottomLimit(doc)) { doc.addPage(); drawHeader(); }
+    const y = doc.y;
+    let cx = x;
+    cols.forEach((c, i) => {
+      const value = String(c.text(r));
+      doc.font(i === 0 || c.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5)
+        .fillColor(c.color ? c.color(r) : (i === 0 ? C.ink : C.body));
+      // Vertically centre every cell in the row (long titles wrap onto 2 lines).
+      const textH = i === 0 ? doc.heightOfString(value, { width: widths[i] - pad * 2 }) : 9.5 * 1.15;
+      const ty = y + Math.max(6, (h - textH) / 2);
+      if (i === 0) doc.text(value, cx + pad, ty, { width: widths[i] - pad * 2 });
+      else doc.text(value, cx + pad, ty, { width: widths[i] - pad * 2, align: c.align || 'left', lineBreak: false });
+      cx += widths[i];
+    });
+    doc.moveTo(x, y + h).lineTo(x + width, y + h).lineWidth(0.5).strokeColor(C.rule).stroke();
+    doc.y = y + h;
+  });
+  doc.y += 6;
+}
+
+const pctText = (v) => (v == null ? 'n/a' : `${v}%`);
+const SCOPE_TEXT = { class: 'class-wide gap', small: 'small-group gap', none: 'no gap found', limited: 'limited evidence' };
+
+/** Draws "Label: text" lines and moves the cursor below each one. */
+function drawDetailLines(doc, lines, x, width) {
+  lines.forEach((l) => {
+    const y0 = doc.y;
+    const h = leadParagraph(doc, l.label, l.text, x, y0, width, { size: 9.5, labelColor: l.color });
+    doc.y = y0 + h + 4; // set explicitly: text() already moved the cursor
+  });
+}
+
+/** Detail lines for ONE report (one test x one competency). */
+function reportLines(report) {
+  const lines = [];
+  if (report.levels.length) {
+    lines.push({
+      label: 'Performance levels:',
+      color: C.neutral,
+      text: [...report.levels].sort((a, b) => descriptorIndex(a.name) - descriptorIndex(b.name)).map((l) => `${l.name} ${l.n}`).join('  ·  '),
+    });
+  }
+  if (report.weakItems.length) {
+    lines.push({
+      label: 'Lowest-scoring items:',
+      color: C.bad,
+      text: report.weakItems.map((it) => `Item ${it.number}${it.text ? ` “${it.text}”` : ''} – ${it.percent}% correct`).join('; '),
+    });
+  }
+  if (report.wrongAnswers.length) {
+    lines.push({
+      label: 'Common wrong answers:',
+      color: C.warn,
+      text: report.wrongAnswers.map((w) => `Item ${w.number}: ${w.count} student${w.count === 1 ? '' : 's'} chose ${w.choice}${w.text ? ` (“${w.text}”)` : ''}`).join('; '),
+    });
+  }
+  return lines;
+}
+
+const reportMeta = (r, cutoff) => [
+  r.students != null ? `${r.students} students` : null,
+  `average ${pctText(r.avgScore)}`,
+  `${pctText(r.belowPct)} below the ${cutoff}% cutoff`,
+  SCOPE_TEXT[r.scopeKind] ?? null,
+].filter(Boolean).join('  ·  ');
+
+/**
+ * One block per competency. Each test's report is listed on its own under the
+ * competency, so figures and item numbers from different tests never mix.
+ */
+function drawCompetencyDetails(doc, rows, cutoff, x, width) {
+  rows.forEach((r) => {
+    ensureSpace(doc, 90);
+    doc.font('Helvetica-Bold').fontSize(11.5).fillColor(C.ink).text(r.name, x, doc.y, { width });
+
+    const single = r.perReport.length === 1;
+    if (single) {
+      const p = r.perReport[0];
+      doc.font('Helvetica').fontSize(8.5).fillColor(C.muted)
+        .text(`${p.test}${p.term ? ` (${p.term})` : ''}  ·  ${reportMeta(p, cutoff)}`, x, doc.y + 1, { width });
+    } else {
+      doc.font('Helvetica').fontSize(8.5).fillColor(C.muted)
+        .text(`${r.reports} reports  ·  average ${pctText(r.avgScore)}  ·  ${pctText(r.avgBelowPct)} below the ${cutoff}% cutoff`, x, doc.y + 1, { width });
+    }
+    doc.y += 6;
+
+    r.perReport.forEach((p) => {
+      const lines = reportLines(p);
+      if (!single) {
+        ensureSpace(doc, 70);
+        const px = x + 10;
+        doc.rect(x + 2, doc.y + 1, 2, 24).fill(C.rule);
+        doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.body)
+          .text(`${p.test}${p.term ? ` (${p.term})` : ''}`, px, doc.y, { width: width - 10 });
+        doc.font('Helvetica').fontSize(8.5).fillColor(C.muted)
+          .text(reportMeta(p, cutoff), px, doc.y + 1, { width: width - 10 });
+        doc.y += 5;
+        if (!lines.length) {
+          doc.font('Helvetica-Oblique').fontSize(9).fillColor(C.muted).text('No item-level detail was recorded.', px, doc.y, { width: width - 10 });
+          doc.y += 4;
+        }
+        drawDetailLines(doc, lines, px, width - 10);
+        doc.y += 4;
+      } else {
+        if (!lines.length) {
+          doc.font('Helvetica-Oblique').fontSize(9).fillColor(C.muted).text('No item-level detail was recorded for this competency.', x, doc.y, { width });
+          doc.y += 4;
+        }
+        drawDetailLines(doc, lines, x, width);
+      }
+    });
+
+    if (r.strategies.length) {
+      drawDetailLines(doc, [{ label: 'Strategies in the accepted plans:', color: C.brand, text: r.strategies.join('; ') }], x, width);
+    }
+    doc.y += 4;
+    doc.moveTo(x, doc.y).lineTo(x + width, doc.y).lineWidth(0.5).strokeColor(C.rule).stroke();
+    doc.y += 8;
+  });
+}
+
+function drawSummary(doc, summary, markdown, x, width) {
+  const { stats, rows, tests, cutoff, terms } = summary;
+
+  sectionLabel(doc, 'Summary at a glance', x, width, { size: 13, gapTop: 4 });
+  drawStatCards(doc, x, width, [
+    { label: 'Tests included', value: String(stats.tests), sub: terms?.length ? terms.join(', ') : undefined },
+    { label: 'Competency reports', value: String(stats.reports), sub: `${stats.competencies} competenc${stats.competencies === 1 ? 'y' : 'ies'}` },
+    {
+      label: 'Avg. class score',
+      value: stats.avgScore == null ? 'n/a' : `${stats.avgScore}%`,
+      color: stats.avgScore == null ? C.muted : barColor(stats.avgScore, cutoff),
+      sub: `cutoff ${cutoff}%`,
+    },
+    {
+      label: 'Class-wide gaps',
+      value: String(stats.classWide),
+      sub: `${stats.smallGroup} small-group`,
+      color: stats.classWide > 0 ? C.bad : C.good,
+      bg: stats.classWide > 0 ? C.badBg : C.goodBg,
+    },
+  ]);
+
+  // AI narrative first: it is the quick read for the head.
+  sectionLabel(doc, 'AI summary', x, width, { size: 13, gapTop: 10 });
+  doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(C.muted)
+    .text('Written by AI from the figures in this report. Please review before sharing.', x, doc.y, { width });
+  doc.y += 6;
+  renderRecommendation(doc, markdown, x, width);
+
+  // Supporting data, all computed by the system.
+  if (tests.length) {
+    ensureSpace(doc, 130); // keep the heading with a few rows
+sectionLabel(doc, 'By test', x, width, { size: 13, gapTop: 10 });
+    drawTable(doc, x, width, [
+      { label: 'Test', w: 0.36, text: (t) => t.title },
+      { label: 'Term', w: 0.12, align: 'center', text: (t) => t.term || '–' },
+      { label: 'Students', w: 0.16, align: 'center', text: (t) => (t.students == null ? 'n/a' : t.students) },
+      { label: 'Avg. score', w: 0.18, align: 'center', bold: true, text: (t) => pctText(t.avgScore), color: (t) => barColor(t.avgScore, cutoff) },
+      { label: 'Below cutoff', w: 0.18, align: 'center', text: (t) => pctText(t.avgBelowPct) },
+    ], tests);
+  }
+
+  ensureSpace(doc, 130); // keep the heading with a few rows
+sectionLabel(doc, 'By competency', x, width, { size: 13, gapTop: 10 });
+  drawTable(doc, x, width, [
+    { label: 'Competency', w: 0.46, text: (r) => r.name },
+    { label: 'Reports', w: 0.14, align: 'center', text: (r) => r.reports },
+    { label: 'Avg. score', w: 0.20, align: 'center', bold: true, text: (r) => pctText(r.avgScore), color: (r) => barColor(r.avgScore, cutoff) },
+    { label: 'Below cutoff', w: 0.20, align: 'center', text: (r) => pctText(r.avgBelowPct) },
+  ], rows);
+  doc.font('Helvetica-Oblique').fontSize(8).fillColor(C.muted)
+    .text('Figures are simple averages across the selected reports, weakest competency first.', x, doc.y, { width });
+  doc.y += 6;
+
+  sectionLabel(doc, 'Competency details', x, width, { size: 13, gapTop: 14 });
+  drawCompetencyDetails(doc, rows, cutoff, x, width);
+}
+
 // ── Public API ─────────────────────────────────────────────────────────────
 /**
  * Builds a PDF report of AI Interventions for a set of assessments.
@@ -436,16 +639,20 @@ function renderRecommendation(doc, markdown, x, width) {
  *     created_at: string,
  *   }>
  * }>} opts.assessments
+ * @param {{ summary: object, markdown: string } | null} [opts.summary] when given, a consolidated
+ *   summary (figures + AI narrative) is drawn first and the title becomes "AI Intervention Summary".
+ * @param {boolean} [opts.includeDetails=true] with a summary: also append the detailed per-test pages
+ *   as reference. Without a summary the detailed pages are always drawn.
  * @returns {PDFDocument} an unended pdfkit document — caller pipes it and calls .end()
  */
-export function buildInterventionsPdf({ teacher, assessments }) {
+export function buildInterventionsPdf({ teacher, assessments, summary = null, includeDetails = true }) {
   const doc = new PDFDocument({ margin: PAGE_MARGIN, size: 'A4', bufferPages: true });
   const x = doc.page.margins.left;
   const width = doc.page.width - doc.page.margins.left - doc.page.margins.right;
 
   // ── Cover / header block ────────────────────────────────────────────────
   doc.font('Helvetica-Bold').fontSize(22).fillColor(C.brand)
-    .text('AI Intervention Report', x, doc.y, { width });
+    .text(summary ? 'AI Intervention Summary' : 'AI Intervention Report', x, doc.y, { width });
   doc.moveDown(0.25);
   const prepared = `Prepared by ${teacher.name}${teacher.schoolName ? `  ·  ${teacher.schoolName}` : ''}`;
   doc.font('Helvetica').fontSize(9).fillColor(C.muted)
@@ -455,7 +662,18 @@ export function buildInterventionsPdf({ teacher, assessments }) {
   doc.moveTo(x, doc.y).lineTo(x + width, doc.y).lineWidth(0.8).strokeColor(C.rule).stroke();
   doc.moveDown(0.8);
 
-  assessments.forEach(({ assessment, interventions }, idx) => {
+  const drawDetails = !summary || includeDetails;
+  if (summary) {
+    drawSummary(doc, summary.data, summary.markdown, x, width);
+    if (drawDetails && assessments.length) {
+      doc.addPage();
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(C.muted)
+        .text('DETAILED REFERENCE', x, doc.y, { width, characterSpacing: 0.8 });
+      doc.moveDown(0.6);
+    }
+  }
+
+  (drawDetails ? assessments : []).forEach(({ assessment, interventions }, idx) => {
     if (idx > 0) doc.addPage();
 
     doc.font('Helvetica-Bold').fontSize(15).fillColor(C.ink)
@@ -595,7 +813,7 @@ export function buildInterventionsPdf({ teacher, assessments }) {
     const originalBottomMargin = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     doc.font('Helvetica').fontSize(7.5).fillColor(C.muted);
-    doc.text('BRIDGE · AI Intervention Report', x, doc.page.height - 36, { width: width / 2, align: 'left', lineBreak: false });
+    doc.text(summary ? 'BRIDGE · AI Intervention Summary' : 'BRIDGE · AI Intervention Report', x, doc.page.height - 36, { width: width / 2, align: 'left', lineBreak: false });
     doc.text(`Page ${p + 1} of ${pageCount}`, x + width / 2, doc.page.height - 36, { width: width / 2, align: 'right', lineBreak: false });
     doc.page.margins.bottom = originalBottomMargin;
   }

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { ArrowLeft, SquarePen, Save, FileQuestionMark, Loader2, CloudCheck, CloudUpload, CloudAlert, Lock } from "lucide-react";
+import { ArrowLeft, SquarePen, Save, FileQuestionMark, Loader2, CloudCheck, CloudUpload, CloudAlert, Lock, Printer } from "lucide-react";
 import QuestionCard from "./QuestionCard";
+import PrintTestModal from "./PrintTestModal";
 import {
   getCompetencies,
   createDraftAssessment,
@@ -88,6 +89,8 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
   const [selectedId, setSelectedId] = useState(null);
 
   const [publishing, setPublishing] = useState(false);
+  // Print-as-PDF dialog (works on whatever is already saved for this test).
+  const [showPrint, setShowPrint] = useState(false);
   const [publishError, setPublishError] = useState(null);
 
   // Converts a question row from the backend into the shape QuestionCard expects.
@@ -114,21 +117,26 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
     };
   }
 
-  // ── Load competencies ─────────────────────────────────────────────────────
+  // ── Load competencies for the test's term ────────────────────────────────
+  // The Administrator encodes competencies per term, so the choices follow the
+  // term picked above and reload whenever it changes.
   useEffect(() => {
     let active = true;
     (async () => {
-      const { data, error } = await getCompetencies();
+      setLoadingCompetencies(true);
+      setCompetenciesError(null);
+      const { data, error } = await getCompetencies({ term });
       if (!active) return;
       if (error) {
         setCompetenciesError(error);
+        setCompetencies([]);
       } else {
         setCompetencies(data || []);
       }
       setLoadingCompetencies(false);
     })();
     return () => { active = false; };
-  }, []);
+  }, [term]);
 
   // ── Create a new draft, or resume an existing one ────────────────────────
   useEffect(() => {
@@ -209,10 +217,15 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
     return false;
   }
 
-  // Default the competency radio to the first option once competencies load.
+  // Default the competency radio to the first option once competencies load, and
+  // move off a competency that the newly chosen term does not offer. (While a
+  // saved question is being edited its own competency is left untouched.)
   useEffect(() => {
-    if (competencies.length && !competencyId) setCompetencyId(competencies[0].competency_id);
-  }, [competencies, competencyId]);
+    if (editingId || !competencies.length) return;
+    if (!competencyId || !competencies.some((c) => c.competency_id === competencyId)) {
+      setCompetencyId(competencies[0].competency_id);
+    }
+  }, [competencies, competencyId, editingId]);
 
   // Reset form to empty values
   function resetForm() {
@@ -228,6 +241,10 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
   // Save button handler: writes the question straight to the database.
   async function handleSave() {
     if (!questionText.trim()) return;
+    if (!competencyId) {
+      setQuestionError(`Choose a competency first. If none are listed, ask your administrator to add competencies for ${term}.`);
+      return;
+    }
     const correctLetters = answers
       .map((v, i) => (v ? String.fromCharCode(65 + i) : null))
       .filter(Boolean);
@@ -495,6 +512,11 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
           {competenciesError && (
             <div className="text-sm text-red-600">Could not load competencies: {competenciesError}</div>
           )}
+          {!loadingCompetencies && !competenciesError && competencies.length === 0 && (
+            <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              No competencies have been set for {term} yet. Ask your administrator to add them under Manage Competencies.
+            </div>
+          )}
           {!loadingCompetencies && !competenciesError && competencies.map((c) => (
             <label key={c.competency_id} className="inline-flex items-center mr-6 text-[#053225]">
               <input
@@ -603,8 +625,17 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
 
       {/* Right side panel: list of saved questions*/}
       <aside className="w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l pt-6 lg:pt-0 lg:pl-6 flex flex-col border-[#053225]/20">
-        <div className="mb-4">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <h3 className="text-lg font-semibold">Questions</h3>
+          <button
+            type="button"
+            onClick={() => setShowPrint(true)}
+            disabled={questions.length === 0}
+            title={questions.length === 0 ? "Add a question first" : "Print the questions as a PDF"}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#053225] text-[#F1FFF5] hover:bg-[#6E9277] transition disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Printer size={14} /> Print PDF
+          </button>
         </div>
         <div className="flex-1 overflow-auto pr-2">
           {questions.length === 0 ? (
@@ -630,6 +661,14 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
           )}
         </div>
       </aside>
+
+      {showPrint && (
+        <PrintTestModal
+          assessmentId={assessmentId}
+          title={assessmentTitle}
+          onClose={() => setShowPrint(false)}
+        />
+      )}
     </div>
   );
 };

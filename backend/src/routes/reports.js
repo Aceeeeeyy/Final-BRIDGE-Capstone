@@ -2,7 +2,11 @@ import { Router } from 'express';
 import { supabase } from '../supabaseClient.js';
 import { requireAuth, canAccessOwner } from '../middleware/auth.js';
 import { buildInterventionsPdf } from '../utils/interventionPdf.js';
-import { validateBody, createReportSchema, exportInterventionsSchema } from '../validation/schemas.js';
+import { buildSummaryData, buildSummaryPrompt, cleanSummaryMarkdown } from '../utils/interventionSummary.js';
+import { generateWithActiveProvider } from '../services/aiProviders/index.js';
+import { aiGenerateLimiter } from '../middleware/rateLimiters.js';
+import { logAction } from '../utils/auditLog.js';
+import { validateBody, createReportSchema, exportInterventionsSchema, exportInterventionsSummarySchema } from '../validation/schemas.js';
 import { validateParams, uuidParamSchema } from '../middleware/validation.js';
 
 const router = Router();
@@ -83,15 +87,13 @@ router.post('/', validateBody(createReportSchema), async (req, res) => {
   return res.status(201).json({ message: 'Report logged.', reportId: data.report_id, generatedAt: data.generated_at });
 });
 
-// ── POST /api/reports/export/ai-interventions ─────────────────────────────────
-// Exports a single PDF containing the AI Interventions for one or more
-// assessments chosen by the teacher. Teachers may only export assessments
-// they created; Administrators may export any assessment.
-// Body: { selections: { assessmentId, competencyId }[] } — only the chosen
-// competency entries of each assessment are included in the PDF.
-router.post('/export/ai-interventions', validateBody(exportInterventionsSchema), async (req, res) => {
-  const { selections } = req.body;
+// Sends a JSON error and returns null, so callers can `if (!result) return;`.
+const fail = (res, status, body) => { res.status(status).json(body); return null; };
 
+// Shared by both PDF exports: validates the selection, checks ownership and
+// loads the newest accepted/edited intervention per chosen competency.
+// Sends the error response itself and returns null when something is wrong.
+async function loadSelectedInterventions(req, res, selections) {
   // Unique assessment ids (in selection order) + the competencies chosen for each.
   const assessmentIds = [...new Set(selections.map((s) => s.assessmentId))];
   const competenciesByAssessment = new Map();
@@ -107,12 +109,12 @@ router.post('/export/ai-interventions', validateBody(exportInterventionsSchema),
     .select('assessment_id, assessment_title, assessment_type, term, total_items, created_at, created_by')
     .in('assessment_id', assessmentIds);
 
-  if (aErr) return res.status(500).json({ error: aErr.message });
+  if (aErr) return fail(res, 500, { error: aErr.message });
 
   const found = new Map(rows.map((r) => [r.assessment_id, r]));
   const missing = assessmentIds.filter((id) => !found.has(id));
   if (missing.length) {
-    return res.status(404).json({ error: `Assessment(s) not found: ${missing.join(', ')}` });
+    return fail(res, 404, { error: `Assessment(s) not found: ${missing.join(', ')}` });
   }
 
   {
@@ -121,7 +123,7 @@ router.post('/export/ai-interventions', validateBody(exportInterventionsSchema),
       if (!(await canAccessOwner(req.user, r.created_by))) notOwned.push(r);
     }
     if (notOwned.length) {
-      return res.status(403).json({ error: 'You are not allowed to export one or more of the selected assessments.' });
+      return fail(res, 403, { error: 'You are not allowed to export one or more of the selected assessments.' });
     }
   }
 
@@ -161,7 +163,7 @@ router.post('/export/ai-interventions', validateBody(exportInterventionsSchema),
       .in('review_status', ['Accepted', 'Edited'])
       .order('created_at', { ascending: false });
 
-    if (ivErr) return res.status(500).json({ error: ivErr.message });
+    if (ivErr) return fail(res, 500, { error: ivErr.message });
 
     // Keep only the newest accepted/edited entry per competency so the PDF
     // shows the teacher's current decision for each competency without
@@ -184,6 +186,22 @@ router.post('/export/ai-interventions', validateBody(exportInterventionsSchema),
     });
   }
 
+  return { assessmentIds, orderedAssessments, assessmentsWithInterventions, teacherName, schoolName: me?.school_name ?? req.user.schoolName };
+}
+
+// ── POST /api/reports/export/ai-interventions ─────────────────────────────────
+// Exports a single PDF containing the AI Interventions for one or more
+// assessments chosen by the teacher. Teachers may only export assessments
+// they created; Administrators may export any assessment.
+// Body: { selections: { assessmentId, competencyId }[] } — only the chosen
+// competency entries of each assessment are included in the PDF.
+router.post('/export/ai-interventions', validateBody(exportInterventionsSchema), async (req, res) => {
+  const { selections } = req.body;
+
+  const loaded = await loadSelectedInterventions(req, res, selections);
+  if (!loaded) return;
+  const { assessmentIds, orderedAssessments, assessmentsWithInterventions, teacherName, schoolName } = loaded;
+
   // 4. Build and stream the PDF.
   const filename = assessmentIds.length === 1
     ? `${orderedAssessments[0].assessment_title.replace(/[^a-z0-9]+/gi, '_')}_AI_Intervention_Report.pdf`
@@ -193,7 +211,7 @@ router.post('/export/ai-interventions', validateBody(exportInterventionsSchema),
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
   const doc = buildInterventionsPdf({
-    teacher: { name: teacherName, schoolName: me?.school_name ?? req.user.schoolName },
+    teacher: { name: teacherName, schoolName },
     assessments: assessmentsWithInterventions,
   });
   doc.pipe(res);
@@ -208,6 +226,60 @@ router.post('/export/ai-interventions', validateBody(exportInterventionsSchema),
   }));
   supabase.from('reports').insert(reportRows).then(({ error }) => {
     if (error) console.error('[reports] Failed to log AI intervention export:', error.message);
+  });
+});
+
+// ── POST /api/reports/export/ai-interventions-summary ────────────────────────
+// A consolidated, head-level version of the export: figures per competency
+// (computed here) plus a short AI-written narrative. Meant for the English
+// Coordinator / Head of English Subject, who want the school-level picture
+// rather than every teacher's full report.
+// Body: { selections: { assessmentId, competencyId }[], includeDetails?: boolean }
+// includeDetails=true appends the detailed per-test pages after the summary as
+// reference. The normal detailed export above is unchanged.
+router.post('/export/ai-interventions-summary', aiGenerateLimiter, validateBody(exportInterventionsSummarySchema), async (req, res) => {
+  const { selections, includeDetails } = req.body;
+
+  const loaded = await loadSelectedInterventions(req, res, selections);
+  if (!loaded) return;
+  const { orderedAssessments, assessmentsWithInterventions, teacherName, schoolName } = loaded;
+
+  const summaryData = buildSummaryData(assessmentsWithInterventions);
+  if (summaryData.stats.reports === 0) {
+    return res.status(400).json({ error: 'None of the selected items have an accepted AI intervention to summarize.' });
+  }
+
+  // The AI call happens BEFORE any PDF bytes are streamed so a failure can
+  // still be returned as a normal JSON error.
+  let markdown;
+  try {
+    const result = await generateWithActiveProvider(buildSummaryPrompt(summaryData, { schoolName }));
+    markdown = cleanSummaryMarkdown(result.text);
+    if (!markdown) throw new Error('The AI returned an empty summary.');
+  } catch (aiErr) {
+    return res.status(502).json({ error: `AI service error: ${aiErr.message}` });
+  }
+
+  const filename = `BRIDGE_AI_Intervention_Summary_${new Date().toISOString().slice(0, 10)}.pdf`;
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+  const doc = buildInterventionsPdf({
+    teacher: { name: teacherName, schoolName },
+    assessments: assessmentsWithInterventions,
+    summary: { data: summaryData, markdown },
+    includeDetails,
+  });
+  doc.pipe(res);
+  doc.end();
+
+  logAction({
+    userId: req.user.userId,
+    action: 'AI_SUMMARY_EXPORT',
+    entityType: 'assessment',
+    entityId: orderedAssessments[0]?.assessment_id ?? null,
+    metadata: { assessments: orderedAssessments.length, reports: summaryData.stats.reports, includeDetails },
+    req,
   });
 });
 

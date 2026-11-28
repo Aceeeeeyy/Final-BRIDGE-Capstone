@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 import {
   signupSchema, loginSchema, resetPasswordSchema, createQuestionSchema,
   reviewInterventionSchema, createAssessmentSchema, updateAssessmentSchema, generateInterventionSchema, validateBody,
+  createCompetencySchema, updateCompetencySchema, competencyTermQuerySchema, exportTestPdfSchema,
+  exportInterventionsSummarySchema,
 } from '../schemas.js';
 
 const uuid = '3f2b8c1e-5d4a-4b6e-9a7c-1d2e3f4a5b6c';
@@ -100,5 +102,43 @@ describe('validateBody middleware', () => {
     mw({ body: { email: 'bad' } }, res, () => {});
     expect(status).toBe(400);
     expect(payload.error).toMatch(/email/);
+  });
+});
+
+describe('competency (per-term) schemas', () => {
+  it('createCompetency requires a valid term', () => {
+    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs', term: 'Term 2' }).success).toBe(true);
+    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs' }).success).toBe(false);
+    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs', term: 'Term 4' }).success).toBe(false);
+  });
+
+  it('updateCompetency needs a term whenever isActive is sent', () => {
+    expect(updateCompetencySchema.safeParse({ isActive: false }).success).toBe(false);
+    expect(updateCompetencySchema.safeParse({ isActive: false, term: 'Term 1' }).success).toBe(true);
+    expect(updateCompetencySchema.safeParse({ competencyName: 'Renamed' }).success).toBe(true);
+  });
+
+  it('competencyTermQuery accepts only the three terms', () => {
+    expect(competencyTermQuerySchema.safeParse({ term: 'Term 3' }).success).toBe(true);
+    expect(competencyTermQuerySchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('exportTestPdfSchema', () => {
+  it('defaults every option to false', () => {
+    expect(exportTestPdfSchema.parse({})).toEqual({ shuffleQuestions: false, shuffleOptions: false, includeAnswerKey: false });
+  });
+  it('rejects non-boolean values', () => {
+    expect(exportTestPdfSchema.safeParse({ shuffleQuestions: 'yes' }).success).toBe(false);
+  });
+});
+
+describe('exportInterventionsSummarySchema', () => {
+  const sel = [{ assessmentId: uuid, competencyId: uuid }];
+  it('defaults includeDetails to false', () => {
+    expect(exportInterventionsSummarySchema.parse({ selections: sel }).includeDetails).toBe(false);
+  });
+  it('requires at least one selection', () => {
+    expect(exportInterventionsSummarySchema.safeParse({ selections: [] }).success).toBe(false);
   });
 });

@@ -1,12 +1,15 @@
 import { useState, useRef, useEffect } from "react";
-import { UploadCloud, CheckCircle2, Loader2, FileClock, FileCheck2, Pencil, RefreshCw, Trash2, Inbox } from "lucide-react";
+import { UploadCloud, CheckCircle2, Loader2, FileClock, FileCheck2, Pencil, RefreshCw, Trash2, Inbox, Printer } from "lucide-react";
 import QuestionBuilder from "../modals/QuestionBuilder";
+import PrintTestModal from "../modals/PrintTestModal";
 import { uploadCSV, listAssessments, deleteAssessment } from "../../services/api";
 
 const Upload = () => {
   const [creating, setCreating] = useState(false);
   const [testType, setTestType] = useState(null);
   const [resumeId, setResumeId] = useState(null);
+  // Test currently being printed as a PDF (null = dialog closed).
+  const [printTarget, setPrintTarget] = useState(null);
 
   // "My Tests" — every assessment the teacher owns, at any stage (Draft /
   // Ready for Upload / Completed). This is what lets a teacher pick back up
@@ -218,6 +221,15 @@ const Upload = () => {
                       >
                         <Pencil size={12} /> Resume editing
                       </button>
+                      {t.question_count > 0 && (
+                        <button
+                          onClick={() => setPrintTarget(t)}
+                          title="Print as PDF"
+                          className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#6E9277] text-[#F1FFF5] hover:bg-[#053225]"
+                        >
+                          <Printer size={12} /> Print
+                        </button>
+                      )}
                       <button
                         onClick={() => handleDeleteTest(t)}
                         disabled={deletingId === t.assessment_id}
@@ -259,6 +271,13 @@ const Upload = () => {
                         <Pencil size={12} /> Edit
                       </button>
                       <button
+                        onClick={() => setPrintTarget(t)}
+                        title="Print as PDF"
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#6E9277] text-[#F1FFF5] hover:bg-[#053225]"
+                      >
+                        <Printer size={12} /> Print
+                      </button>
+                      <button
                         onClick={() => handleDeleteTest(t)}
                         disabled={deletingId === t.assessment_id}
                         className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50"
@@ -285,12 +304,21 @@ const Upload = () => {
                   >
                     <div className="text-sm text-[#053225] font-semibold truncate">{t.assessment_title}</div>
                     <div className="text-xs text-[#053225]/70 mb-2">{t.assessment_type} &middot; scores uploaded</div>
-                    <button
-                      onClick={() => selectForUpload(t)}
-                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#6E9277] text-[#F1FFF5] hover:bg-[#053225]"
-                    >
-                      <RefreshCw size={12} /> {selected?.assessmentId === t.assessment_id ? "Selected below" : "Re-upload CSV"}
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => selectForUpload(t)}
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#6E9277] text-[#F1FFF5] hover:bg-[#053225]"
+                      >
+                        <RefreshCw size={12} /> {selected?.assessmentId === t.assessment_id ? "Selected below" : "Re-upload CSV"}
+                      </button>
+                      <button
+                        onClick={() => setPrintTarget(t)}
+                        title="Print as PDF"
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#053225] text-[#F1FFF5] hover:bg-[#6E9277]"
+                      >
+                        <Printer size={12} /> Print
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -370,6 +398,14 @@ const Upload = () => {
           </div>
         )}
       </div>
+
+      {printTarget && (
+        <PrintTestModal
+          assessmentId={printTarget.assessment_id}
+          title={printTarget.assessment_title}
+          onClose={() => setPrintTarget(null)}
+        />
+      )}
     </section>
   );
 };

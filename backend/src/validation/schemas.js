@@ -130,6 +130,13 @@ export const updateQuestionSchema = z.object({
   correctAnswer: z.string().trim().min(1).max(20).optional(),
 });
 
+// Options for the printable test PDF. All default to false (original order, no key).
+export const exportTestPdfSchema = z.object({
+  shuffleQuestions: z.boolean().optional().default(false),
+  shuffleOptions:   z.boolean().optional().default(false),
+  includeAnswerKey: z.boolean().optional().default(false),
+});
+
 // ── AI Intervention ──────────────────────────────────────────────────────────
 export const generateInterventionSchema = z.object({
   assessmentId: z.string().uuid('assessmentId must be a valid UUID'),
@@ -145,16 +152,26 @@ export const reviewInterventionSchema = z.object({
 );
 
 // ── Competencies ─────────────────────────────────────────────────────────────
+const termSchema = z.enum(['Term 1', 'Term 2', 'Term 3'], { message: 'term must be Term 1, Term 2 or Term 3.' });
+
+// Competencies are encoded per term: the term is chosen first.
 export const createCompetencySchema = z.object({
   competencyName: z.string().trim().min(1, 'competencyName is required').max(150),
   description:    z.string().trim().max(500).optional().nullable(),
+  term:           termSchema,
 });
 
+// Name/description edits apply to the competency everywhere. isActive (hide/unhide)
+// applies to ONE term, so it must come with that term.
 export const updateCompetencySchema = z.object({
   competencyName: z.string().trim().min(1).max(150).optional(),
   description:    z.string().trim().max(500).optional().nullable(),
   isActive:       z.boolean().optional(),
-});
+  term:           termSchema.optional(),
+}).refine((d) => d.isActive === undefined || d.term !== undefined, { message: 'term is required when changing isActive.', path: ['term'] });
+
+export const competencyTermQuerySchema = z.object({ term: termSchema });
+
 
 // ── Reports ──────────────────────────────────────────────────────────────────
 export const createReportSchema = z.object({
@@ -169,4 +186,10 @@ export const exportInterventionsSchema = z.object({
     assessmentId: z.string().uuid(),
     competencyId: z.string().uuid(),
   })).min(1, 'selections[] is required.'),
+});
+
+// Consolidated (head-level) export: same selection plus an option to append the
+// detailed pages as reference.
+export const exportInterventionsSummarySchema = exportInterventionsSchema.extend({
+  includeDetails: z.boolean().optional().default(false),
 });

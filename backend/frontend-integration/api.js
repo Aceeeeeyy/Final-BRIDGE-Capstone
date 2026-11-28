@@ -264,24 +264,32 @@ export async function getMyProfile() {
 // COMPETENCIES
 // ═════════════════════════════════════════════════════════════════════════════
 
-/** Returns [{ competency_id, competency_name, description, is_active }] */
-export async function getCompetencies({ includeInactive = false } = {}) {
-  return apiFetch(`/competencies${includeInactive ? '?includeInactive=true' : ''}`);
+/**
+ * Returns [{ competency_id, competency_name, description, is_active }].
+ * Pass { term: 'Term 1' } to get only the competencies offered in that term
+ * (is_active then means "not hidden in that term").
+ */
+export async function getCompetencies({ includeInactive = false, term } = {}) {
+  const qs = new URLSearchParams();
+  if (term) qs.set('term', term);
+  if (includeInactive) qs.set('includeInactive', 'true');
+  const q = qs.toString();
+  return apiFetch(`/competencies${q ? `?${q}` : ''}`);
 }
 
-/** Administrator only. Adds a new competency to the taxonomy. */
+/** Administrator only. Adds a competency to one term: { competencyName, description?, term }. */
 export async function createCompetency(payload) {
   return apiFetch('/competencies', { method: 'POST', body: JSON.stringify(payload) });
 }
 
-/** Administrator only. Edits a competency, or toggles { isActive } to retire/restore it. */
+/** Administrator only. Edits a competency, or toggles { isActive, term } to hide/unhide it in one term. */
 export async function updateCompetency(competencyId, payload) {
   return apiFetch(`/competencies/${competencyId}`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
 
-/** Administrator only. Soft-deletes (retires) a competency. */
-export async function retireCompetency(competencyId) {
-  return apiFetch(`/competencies/${competencyId}`, { method: 'DELETE' });
+/** Administrator only. Hides a competency for one term (it is never actually deleted). */
+export async function retireCompetency(competencyId, term) {
+  return apiFetch(`/competencies/${competencyId}?term=${encodeURIComponent(term)}`, { method: 'DELETE' });
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -537,6 +545,112 @@ export async function exportInterventionsPdf(selections, _isRetry = false) {
     const disposition = res.headers.get('Content-Disposition') ?? '';
     const match = disposition.match(/filename="([^"]+)"/);
     const filename = match ? match[1] : 'BRIDGE_AI_Intervention_Report.pdf';
+
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    return { error: null };
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+/**
+ * Downloads the consolidated, head-level AI Intervention SUMMARY as a PDF
+ * (figures per competency + a short AI-written narrative). The normal detailed
+ * export (exportInterventionsPdf) is unchanged.
+ * @param {{ assessmentId: string, competencyId: string }[]} selections
+ * @param {{ includeDetails?: boolean }} options includeDetails appends the detailed pages as reference
+ * Returns { error } — null on success. The AI call can take a while.
+ */
+export async function exportInterventionsSummaryPdf(selections, { includeDetails = false } = {}, _isRetry = false) {
+  const token = getToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  try {
+    const res = await fetch(`${BASE_URL}/reports/export/ai-interventions-summary`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ selections, includeDetails: !!includeDetails }),
+    });
+
+    // Same one-time silent refresh + retry as exportInterventionsPdf.
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
+      if (refreshed) return exportInterventionsSummaryPdf(selections, { includeDetails }, true);
+      expireSession();
+      return { error: SESSION_EXPIRED_MESSAGE };
+    }
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { error: body.error ?? `HTTP ${res.status}` };
+    }
+
+    const disposition = res.headers.get('Content-Disposition') ?? '';
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : 'BRIDGE_AI_Intervention_Summary.pdf';
+
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    return { error: null };
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+/**
+ * Prints a test's encoded questions as a PDF and triggers a browser download.
+ * Shuffling is done on the server for each request, so every download can be
+ * a different version; the saved question order and answer key never change.
+ * Returns { error } — null on success.
+ * @param {string} assessmentId
+ * @param {{ shuffleQuestions?: boolean, shuffleOptions?: boolean, includeAnswerKey?: boolean }} options
+ */
+export async function exportTestPdf(assessmentId, options = {}, _isRetry = false) {
+  const token = getToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  try {
+    const res = await fetch(`${BASE_URL}/assessments/${assessmentId}/export-pdf`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        shuffleQuestions: !!options.shuffleQuestions,
+        shuffleOptions: !!options.shuffleOptions,
+        includeAnswerKey: !!options.includeAnswerKey,
+      }),
+    });
+
+    // Same one-time silent refresh + retry as exportInterventionsPdf.
+    if (res.status === 401 && !_isRetry && token) {
+      const refreshed = getRefreshToken() ? await refreshAccessToken() : false;
+      if (refreshed) return exportTestPdf(assessmentId, options, true);
+      expireSession();
+      return { error: SESSION_EXPIRED_MESSAGE };
+    }
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      return { error: body.error ?? `HTTP ${res.status}` };
+    }
+
+    const disposition = res.headers.get('Content-Disposition') ?? '';
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : 'BRIDGE_Test.pdf';
 
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);

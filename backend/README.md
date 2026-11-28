@@ -283,13 +283,14 @@ useEffect(() => {
 | POST | `/api/auth/refresh` | None (rate-limited) | Exchange a refresh token for a new access + refresh token pair |
 | POST | `/api/auth/logout` | None | Revoke a refresh token |
 | GET | `/api/auth/me` | Bearer | Get current user profile |
-| GET | `/api/competencies` | Bearer | List active competencies (`?includeInactive=true`, Admin only) |
-| POST | `/api/competencies` | Bearer (Admin) | Add a competency to the taxonomy |
-| PATCH | `/api/competencies/:id` | Bearer (Admin) | Edit a competency, or `{ isActive }` to retire/restore |
-| DELETE | `/api/competencies/:id` | Bearer (Admin) | Soft-delete (retire) a competency |
+| GET | `/api/competencies` | Bearer | List competencies. `?term=Term 1` returns only those offered in that term; `?includeInactive=true` (Admin) includes hidden ones |
+| POST | `/api/competencies` | Bearer (Admin) | Add a competency to one term: `{ competencyName, description?, term }` (reuses an existing one of the same name) |
+| PATCH | `/api/competencies/:id` | Bearer (Admin) | Edit name/description, or `{ isActive, term }` to hide/unhide it in one term |
+| DELETE | `/api/competencies/:id?term=Term 1` | Bearer (Admin) | Hide a competency for one term (soft delete) |
 | POST | `/api/assessments` | Bearer | Create assessment + questions |
 | GET | `/api/assessments` | Bearer | List assessments |
 | GET | `/api/assessments/:id` | Bearer | Get assessment with questions |
+| POST | `/api/assessments/:id/export-pdf` | Bearer | Print the test as a PDF. Body (all optional): `{ shuffleQuestions, shuffleOptions, includeAnswerKey }` |
 | DELETE | `/api/assessments/:id` | Bearer | Delete assessment |
 | POST | `/api/upload/csv/:assessmentId` | Bearer (rate-limited) | Upload ZipGrade CSV |
 | GET | `/api/dashboard` | Bearer | List assessments for selector |
@@ -301,6 +302,8 @@ useEffect(() => {
 | GET | `/api/ai-intervention/:assessmentId` | Bearer | List past interventions for an assessment |
 | GET | `/api/reports` | Bearer | List reports (Export/Archives) |
 | POST | `/api/reports` | Bearer | Log a new report |
+| POST | `/api/reports/export/ai-interventions` | Bearer | Detailed AI Intervention PDF for the selected assessments/competencies |
+| POST | `/api/reports/export/ai-interventions-summary` | Bearer | Consolidated head-level PDF: computed figures per competency + a short AI-written summary. Body: `{ selections, includeDetails? }` (`includeDetails` appends the detailed pages). Rate limited like AI generation |
 | DELETE | `/api/reports/:id` | Bearer | Delete a report |
 | GET | `/api/audit-logs` | Bearer (Admin) | Recent activity log (logins, uploads, AI actions, etc.) |
 

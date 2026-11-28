@@ -7,10 +7,13 @@ import {
   updateAssessmentSchema,
   createQuestionSchema,
   updateQuestionSchema,
+  exportTestPdfSchema,
 } from '../validation/schemas.js';
 import { validateParams, uuidParamSchema } from '../middleware/validation.js';
 import { z } from 'zod';
 import { computeSchoolYear } from '../utils/grading.js';
+import { prepareTestItems, buildTestPdf } from '../utils/testPdf.js';
+import { logAction } from '../utils/auditLog.js';
 
 const idAndQuestionIdSchema = z.object({
   id:         z.string().uuid('id must be a valid UUID.'),
@@ -48,6 +51,19 @@ async function loadOwnedAssessment(req, res, id) {
     return null;
   }
   return assessment;
+}
+
+// True when the competency is offered (and not hidden) in the given term. The
+// Administrator encodes competencies per term, so a test of Term 2 may only use
+// competencies that belong to Term 2.
+async function competencyInTerm(competencyId, term) {
+  const { data, error } = await supabase
+    .from('competency_terms')
+    .select('is_active')
+    .eq('competency_id', competencyId)
+    .eq('term', term)
+    .maybeSingle();
+  return !error && Boolean(data?.is_active);
 }
 
 async function countQuestions(assessmentId) {
@@ -153,6 +169,9 @@ router.post('/:id/questions', validateParams(uuidParamSchema('id')), validateBod
   if (!(await competencyInSchool(competencyId, req.user.schoolName))) {
     return res.status(400).json({ error: 'That competency does not belong to your school.' });
   }
+  if (!(await competencyInTerm(competencyId, assessment.term))) {
+    return res.status(400).json({ error: `That competency is not available for ${assessment.term}.` });
+  }
 
   // Use MAX(question_number)+1 so gaps left by deleted questions don't cause
   // a UNIQUE(assessment_id, question_number) violation. COUNT(*)+1 would
@@ -197,6 +216,19 @@ router.patch('/:id/questions/:questionId', validateParams(idAndQuestionIdSchema)
   const { questionText, competencyId, correctAnswer, options } = req.body;
   if (competencyId !== undefined && !(await competencyInSchool(competencyId, req.user.schoolName))) {
     return res.status(400).json({ error: 'That competency does not belong to your school.' });
+  }
+  if (competencyId !== undefined) {
+    // Only a CHANGED competency must belong to the term; a question that keeps its
+    // current one stays editable even if the admin has since hidden it.
+    const { data: current } = await supabase
+      .from('questions')
+      .select('competency_id')
+      .eq('question_id', req.params.questionId)
+      .eq('assessment_id', assessment.assessment_id)
+      .maybeSingle();
+    if (current && current.competency_id !== competencyId && !(await competencyInTerm(competencyId, assessment.term))) {
+      return res.status(400).json({ error: `That competency is not available for ${assessment.term}.` });
+    }
   }
   const updates = {};
   if (questionText !== undefined) updates.question_text = questionText;
@@ -349,6 +381,59 @@ router.get('/:id', validateParams(uuidParamSchema('id')), async (req, res) => {
   if (qErr) return res.status(500).json({ error: qErr.message });
 
   return res.json({ ...assessment, questions });
+});
+
+// ── POST /api/assessments/:id/export-pdf ──────────────────────────────────────
+// Prints the encoded questions as a PDF the teacher can hand out. Works for any
+// status (Draft, Ready for Upload, Completed) because it only reads.
+// Body (all optional, default false): { shuffleQuestions, shuffleOptions, includeAnswerKey }
+// Shuffling happens here, per request, so every download can be a fresh version.
+// Nothing is saved: the stored question order and answer key never change.
+router.post('/:id/export-pdf', validateParams(uuidParamSchema('id')), validateBody(exportTestPdfSchema), async (req, res) => {
+  const assessment = await loadOwnedAssessment(req, res, req.params.id);
+  if (!assessment) return;
+
+  const { data: questions, error: qErr } = await supabase
+    .from('questions')
+    .select('question_number, question_text, options, correct_answer')
+    .eq('assessment_id', assessment.assessment_id)
+    .order('question_number', { ascending: true });
+  if (qErr) return res.status(500).json({ error: qErr.message });
+
+  const { shuffleQuestions, shuffleOptions, includeAnswerKey } = req.body;
+  const items = prepareTestItems(questions || [], { shuffleQuestions, shuffleOptions });
+
+  const { data: me } = await supabase
+    .from('users')
+    .select('school_name')
+    .eq('user_id', req.user.userId)
+    .single();
+
+  const safeTitle = (assessment.assessment_title || 'Test').replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '') || 'Test';
+  const suffix = [shuffleQuestions || shuffleOptions ? 'Shuffled' : 'Original', includeAnswerKey ? 'with_key' : null].filter(Boolean).join('_');
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}_${suffix}.pdf"`);
+
+  const doc = buildTestPdf({
+    assessment,
+    schoolName: me?.school_name ?? req.user.schoolName ?? null,
+    items,
+    shuffleQuestions,
+    shuffleOptions,
+    includeAnswerKey,
+  });
+  doc.pipe(res);
+  doc.end();
+
+  logAction({
+    userId: req.user.userId,
+    action: 'TEST_PDF_EXPORT',
+    entityType: 'assessment',
+    entityId: assessment.assessment_id,
+    metadata: { shuffleQuestions, shuffleOptions, includeAnswerKey },
+    req,
+  });
 });
 
 // ── DELETE /api/assessments/:id ───────────────────────────────────────────────
