@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { UploadCloud, CheckCircle2, Loader2, FileClock, FileCheck2, Pencil, RefreshCw, Trash2, Inbox, Printer } from "lucide-react";
+import { UploadCloud, CheckCircle2, Loader2, FileClock, FileCheck2, Pencil, RefreshCw, Trash2, Inbox, Printer, Eye } from "lucide-react";
 import QuestionBuilder from "../modals/QuestionBuilder";
 import PrintTestModal from "../modals/PrintTestModal";
+import ViewTestModal from "../modals/ViewTestModal";
 import { uploadCSV, listAssessments, deleteAssessment } from "../../services/api";
 
 const Upload = () => {
@@ -10,6 +11,8 @@ const Upload = () => {
   const [resumeId, setResumeId] = useState(null);
   // Test currently being printed as a PDF (null = dialog closed).
   const [printTarget, setPrintTarget] = useState(null);
+  // Published test currently being viewed read-only (null = dialog closed).
+  const [viewTarget, setViewTarget] = useState(null);
 
   // "My Tests" — every assessment the teacher owns, at any stage (Draft /
   // Ready for Upload / Completed). This is what lets a teacher pick back up
@@ -154,7 +157,7 @@ const Upload = () => {
       <div className="rounded-xl border-l-4 border-[#053225] bg-[#6E9277]/50 p-4 mb-8">
         <strong className="block text-[#053225]">Notice</strong>
         <p className="text-sm text-[#053225]">Every question is saved to the database the moment you add it, so it's safe to exit at any point while building a test — just come back to "My Tests" below to resume.</p>
-        <p className="text-sm text-[#053225]">Once a test is published, it stays ready here for CSV score uploads any time, from any device.</p>
+        <p className="text-sm text-[#053225]">Once a test is published, it stays ready here for CSV score uploads any time, from any device. A published test can be viewed and printed, but its questions can no longer be edited.</p>
       </div>
 
       {/* Test type  */}
@@ -265,10 +268,11 @@ const Upload = () => {
                         <UploadCloud size={12} /> {selected?.assessmentId === t.assessment_id ? "Selected below" : "Select for CSV upload"}
                       </button>
                       <button
-                        onClick={() => resumeDraft(t)}
+                        onClick={() => setViewTarget(t)}
+                        title="View the questions (published tests can't be edited)"
                         className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#6E9277] text-[#F1FFF5] hover:bg-[#053225]"
                       >
-                        <Pencil size={12} /> Edit
+                        <Eye size={12} /> View
                       </button>
                       <button
                         onClick={() => setPrintTarget(t)}
@@ -310,6 +314,13 @@ const Upload = () => {
                         className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#6E9277] text-[#F1FFF5] hover:bg-[#053225]"
                       >
                         <RefreshCw size={12} /> {selected?.assessmentId === t.assessment_id ? "Selected below" : "Re-upload CSV"}
+                      </button>
+                      <button
+                        onClick={() => setViewTarget(t)}
+                        title="View the questions (published tests can't be edited)"
+                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-[#6E9277] text-[#F1FFF5] hover:bg-[#053225]"
+                      >
+                        <Eye size={12} /> View
                       </button>
                       <button
                         onClick={() => setPrintTarget(t)}
@@ -398,6 +409,14 @@ const Upload = () => {
           </div>
         )}
       </div>
+
+      {viewTarget && (
+        <ViewTestModal
+          assessmentId={viewTarget.assessment_id}
+          title={viewTarget.assessment_title}
+          onClose={() => setViewTarget(null)}
+        />
+      )}
 
       {printTarget && (
         <PrintTestModal

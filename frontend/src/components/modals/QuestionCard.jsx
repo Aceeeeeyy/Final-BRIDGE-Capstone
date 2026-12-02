@@ -9,11 +9,13 @@ import { Trash2 } from "lucide-react";
 // - selected: boolean, whether this item is currently selected
 // - onClick: function to call when clicked
 // - onDelete: optional function to call when the delete icon is clicked
-const QuestionCard = ({ question, number, selected, onClick, onDelete }) => {
+// - readOnly: optional; shows the card as plain, non-clickable content (used
+//   when a published test is only being viewed)
+const QuestionCard = ({ question, number, selected, onClick, onDelete, readOnly }) => {
   return (
     <div
       onClick={onClick}
-      className={`cursor-pointer p-4 rounded-lg mb-3 transition-shadow relative ${
+      className={`${readOnly ? "" : "cursor-pointer "}p-4 rounded-lg mb-3 transition-shadow relative ${
         selected ? "bg-[#053225]/60" : "bg-[#6E9277]/20"
       }`}
     >

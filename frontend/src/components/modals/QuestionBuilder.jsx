@@ -152,6 +152,8 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
         }
         setAssessmentId(data.assessment_id);
         setAlreadyPublished(data.status === "Ready for Upload");
+        // Published tests (Ready for Upload / Completed) are read-only.
+        if (data.status !== "Draft") setLocked(true);
         setAssessmentTitle(data.assessment_title === "Untitled test" ? "" : data.assessment_title);
         setAssessmentType(data.assessment_type);
         setTerm(data.term);
@@ -210,7 +212,7 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
   async function checkLocked() {
     if (locked) return true;
     const { data } = await getAssessment(assessmentId);
-    if (data?.status === "Completed") {
+    if (data && data.status !== "Draft") {
       setLocked(true);
       return true;
     }
@@ -356,6 +358,9 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
       return;
     }
 
+    const ok = window.confirm("Publish this test? After publishing you can still view its questions, but you won't be able to edit them.");
+    if (!ok) return;
+
     setPublishing(true);
     const { error } = await publishAssessment(assessmentId);
     setPublishing(false);
@@ -441,7 +446,7 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
             <Lock size={18} className="mt-0.5 shrink-0" />
             <div className="flex-1">
               <p className="font-semibold">This test is now locked</p>
-              <p>Scores were uploaded for this test (possibly from another tab or device), so it can no longer be edited. Everything you saved before then is kept.</p>
+              <p>This test has been published (possibly from another tab or device), so it can no longer be edited. Everything you saved before then is kept.</p>
               <button onClick={onBack} className="mt-3 inline-flex items-center gap-2 px-4 py-2 bg-[#053225] text-[#F1FFF5] rounded-lg font-semibold hover:bg-[#6E9277] transition">
                 <ArrowLeft size={16} /> Back to My Tests
               </button>
@@ -618,7 +623,7 @@ const QuestionBuilder = ({ testType, resumeAssessmentId, onBack, onCreated }) =>
         <p className="text-xs text-[#053225]/70 mt-2">
           {alreadyPublished
             ? "This test is already published. Changes are saved as you make them, and it stays ready for CSV scores. Editing is locked once scores are uploaded."
-            : "Every question you add is saved right away, so it's safe to leave and come back later. Publishing locks the questions in and makes this test ready to receive a CSV of scores, any time."}
+            : "Every question you add is saved right away, so it's safe to leave and come back later. Publishing locks the questions in and makes this test ready to receive a CSV of scores, any time. After that you can still view the questions, but not edit them."}
         </p>
         </fieldset>
       </div>

@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   signupSchema, loginSchema, resetPasswordSchema, createQuestionSchema,
   reviewInterventionSchema, createAssessmentSchema, updateAssessmentSchema, generateInterventionSchema, validateBody,
-  createCompetencySchema, updateCompetencySchema, competencyTermQuerySchema, exportTestPdfSchema,
+  createCompetencySchema, updateCompetencySchema, createSubdomainSchema, competencyTermQuerySchema, exportTestPdfSchema,
   exportInterventionsSummarySchema,
 } from '../schemas.js';
 
@@ -107,9 +107,29 @@ describe('validateBody middleware', () => {
 
 describe('competency (per-term) schemas', () => {
   it('createCompetency requires a valid term', () => {
-    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs', term: 'Term 2' }).success).toBe(true);
-    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs' }).success).toBe(false);
-    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs', term: 'Term 4' }).success).toBe(false);
+    const sub = 'Speaking and Writing';
+    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs', term: 'Term 2', subdomain: sub }).success).toBe(true);
+    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs', subdomain: sub }).success).toBe(false);
+    expect(createCompetencySchema.safeParse({ competencyName: 'Tenses of Verbs', term: 'Term 4', subdomain: sub }).success).toBe(false);
+  });
+
+  it('createCompetency requires a non-empty subdomain', () => {
+    expect(createCompetencySchema.safeParse({ competencyName: 'X', term: 'Term 1', subdomain: 'Viewing and Representing' }).success).toBe(true);
+    expect(createCompetencySchema.safeParse({ competencyName: 'X', term: 'Term 1' }).success).toBe(false);
+    expect(createCompetencySchema.safeParse({ competencyName: 'X', term: 'Term 1', subdomain: '   ' }).success).toBe(false);
+  });
+
+  it('createSubdomain needs a name of at most 80 characters', () => {
+    expect(createSubdomainSchema.safeParse({ subdomainName: 'Media Literacy' }).success).toBe(true);
+    expect(createSubdomainSchema.safeParse({ subdomainName: '' }).success).toBe(false);
+    expect(createSubdomainSchema.safeParse({ subdomainName: 'x'.repeat(81) }).success).toBe(false);
+    // Rename uses the same body, and trims surrounding spaces.
+    expect(createSubdomainSchema.parse({ subdomainName: '  Media Literacy ' }).subdomainName).toBe('Media Literacy');
+  });
+
+  it('updateCompetency needs a term whenever subdomain is sent', () => {
+    expect(updateCompetencySchema.safeParse({ subdomain: 'Listening and Reading' }).success).toBe(false);
+    expect(updateCompetencySchema.safeParse({ subdomain: 'Listening and Reading', term: 'Term 1' }).success).toBe(true);
   });
 
   it('updateCompetency needs a term whenever isActive is sent', () => {

@@ -26,12 +26,13 @@ router.use(requireAuth);
 const ASSESSMENT_TYPES = ['Summative Test', 'Term Examination'];
 const TERMS = ['Term 1', 'Term 2', 'Term 3'];
 
-// Statuses in which a test's title/questions/answer key may still be changed.
-// 'Ready for Upload' is safe to edit because no scores exist yet (upload.js only
-// flips a test to 'Completed' once a CSV has actually been processed). Once
-// 'Completed', the answer key is baked into graded results, so it stays locked.
-const EDITABLE_STATUSES = ['Draft', 'Ready for Upload'];
-const LOCKED_MSG = 'This test already has scores uploaded and can no longer be edited.';
+// Only a Draft can be edited. Once a test is published ('Ready for Upload', and
+// later 'Completed') its questions and answer key are locked: the teacher can
+// still VIEW them (GET /:id) and print them, but cannot change them. This keeps
+// the answer key that was printed/given to students identical to the one the
+// scores are graded against.
+const EDITABLE_STATUSES = ['Draft'];
+const LOCKED_MSG = 'This test has been published and can no longer be edited. You can still view its questions.';
 
 // Loads an assessment and checks ownership. Writes a response + returns null
 // on failure so callers can just `if (!assessment) return;`.
@@ -122,7 +123,7 @@ router.post('/', validateBody(createAssessmentSchema), async (req, res) => {
 
 // ── PATCH /api/assessments/:id ────────────────────────────────────────────────
 // Autosaves draft metadata (title / type / term) as the teacher types.
-// Allowed while the assessment is a Draft or Ready for Upload (not Completed).
+// Allowed while the assessment is a Draft only (a published test is locked).
 router.patch('/:id', validateParams(uuidParamSchema('id')), validateBody(updateAssessmentSchema), async (req, res) => {
   const assessment = await loadOwnedAssessment(req, res, req.params.id);
   if (!assessment) return;
@@ -204,7 +205,7 @@ router.post('/:id/questions', validateParams(uuidParamSchema('id')), validateBod
 });
 
 // ── PATCH /api/assessments/:id/questions/:questionId ──────────────────────────
-// Edits a previously-saved question. Draft / Ready for Upload only.
+// Edits a previously-saved question. Draft only.
 router.patch('/:id/questions/:questionId', validateParams(idAndQuestionIdSchema), validateBody(updateQuestionSchema), async (req, res) => {
   const assessment = await loadOwnedAssessment(req, res, req.params.id);
   if (!assessment) return;
@@ -252,7 +253,7 @@ router.patch('/:id/questions/:questionId', validateParams(idAndQuestionIdSchema)
 });
 
 // ── DELETE /api/assessments/:id/questions/:questionId ─────────────────────────
-// Removes a question and renumbers total_items. Draft / Ready for Upload only.
+// Removes a question and renumbers total_items. Draft only.
 router.delete('/:id/questions/:questionId', validateParams(idAndQuestionIdSchema), async (req, res) => {
   const assessment = await loadOwnedAssessment(req, res, req.params.id);
   if (!assessment) return;

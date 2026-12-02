@@ -265,7 +265,8 @@ export async function getMyProfile() {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Returns [{ competency_id, competency_name, description, is_active }].
+ * Returns [{ competency_id, competency_name, description, is_active, subdomain }].
+ * subdomain is only present when a term is given (it is set per term).
  * Pass { term: 'Term 1' } to get only the competencies offered in that term
  * (is_active then means "not hidden in that term").
  */
@@ -277,12 +278,32 @@ export async function getCompetencies({ includeInactive = false, term } = {}) {
   return apiFetch(`/competencies${q ? `?${q}` : ''}`);
 }
 
-/** Administrator only. Adds a competency to one term: { competencyName, description?, term }. */
+/** Returns the school's subdomains: [{ subdomain_id, subdomain_name, in_use }]. */
+export async function getSubdomains() {
+  return apiFetch('/competencies/subdomains');
+}
+
+/** Administrator only. Adds a subdomain to the school's list: { subdomainName }. */
+export async function createSubdomain(subdomainName) {
+  return apiFetch('/competencies/subdomains', { method: 'POST', body: JSON.stringify({ subdomainName }) });
+}
+
+/** Administrator only. Renames a subdomain (competencies under it follow the new name). */
+export async function updateSubdomain(subdomainId, subdomainName) {
+  return apiFetch(`/competencies/subdomains/${subdomainId}`, { method: 'PATCH', body: JSON.stringify({ subdomainName }) });
+}
+
+/** Administrator only. Deletes a subdomain; competencies under it become Unassigned. */
+export async function deleteSubdomain(subdomainId) {
+  return apiFetch(`/competencies/subdomains/${subdomainId}`, { method: 'DELETE' });
+}
+
+/** Administrator only. Adds a competency to one term: { competencyName, description?, term, subdomain }. */
 export async function createCompetency(payload) {
   return apiFetch('/competencies', { method: 'POST', body: JSON.stringify(payload) });
 }
 
-/** Administrator only. Edits a competency, or toggles { isActive, term } to hide/unhide it in one term. */
+/** Administrator only. Edits a competency, toggles { isActive, term } to hide/unhide it, or sets { subdomain, term } for one term. */
 export async function updateCompetency(competencyId, payload) {
   return apiFetch(`/competencies/${competencyId}`, { method: 'PATCH', body: JSON.stringify(payload) });
 }

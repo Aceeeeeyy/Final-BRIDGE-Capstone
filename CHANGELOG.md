@@ -198,3 +198,31 @@ Competencies are no longer two immutable seed rows. Administrators can add, edit
 - `npm test` (backend): 24/24 passing
 - `node --check` on every modified/new backend source file: no syntax errors
 - `npm run build` (frontend, Vite): builds cleanly
+
+## Manage Competencies — subdomain layer (panel request)
+- Admin flow is now **Term → Subdomain → competency name + short description**. Subdomains: Listening and Reading, Speaking and Writing, Viewing and Representing.
+- The subdomain is stored per term on `competency_terms.subdomain` (new migration `013_competency_subdomain.sql`). **Run it in Supabase before deploying the backend.** The migration also fills in the two existing competencies per the MATATAG curriculum: Tenses of Verbs → Speaking and Writing, Figures of Speech → Listening and Reading (in every term). Any other competency shows as "Unassigned" until the admin edits it and picks a subdomain.
+- API: `POST /competencies` now requires `subdomain`; `PATCH /competencies/:id` accepts `{ subdomain, term }`; `GET /competencies?term=` returns `subdomain`.
+- The list is grouped by subdomain. Short description is now expected when adding.
+
+## Manage Competencies — add your own subdomains
+- A new **Add subdomain** button next to the three MATATAG subdomains lets the Administrator add more (e.g. for future curriculum changes). The new subdomain is selected right away.
+- Subdomains are now a per-school list (`competency_subdomains`, new migration `014_competency_subdomains_table.sql` — **run it after 013**). The three MATATAG subdomains are the starting list for every school; the old fixed-value check from 013 is dropped.
+- API: `GET /competencies/subdomains`, `POST /competencies/subdomains` (Administrator only, case-insensitive duplicates rejected). Adding or editing a competency now checks the subdomain against the school's list.
+
+## Manage Competencies — rename and delete subdomains
+- Select a subdomain on the page to get **Rename** and **Delete** buttons (Add subdomain was already there).
+- **Rename** updates the subdomain everywhere: every competency under it, in every term, follows the new name.
+- **Delete** never deletes competencies. Those under it move to "Unassigned" (all terms) and keep their questions and results; the confirmation says how many. The last remaining subdomain cannot be deleted.
+- API: `PATCH /competencies/subdomains/:id` and `DELETE /competencies/subdomains/:id` (Administrator only); `GET /competencies/subdomains` now also returns `in_use`. Renames and deletes are written to the audit log (SUBDOMAIN_RENAME, SUBDOMAIN_DELETE).
+- No new migration (014 already covers this).
+
+## Manage Competencies — Add subdomain no longer leaves the old one highlighted
+- Clicking **Add subdomain** now un-selects the current subdomain (and hides its Rename/Delete row and the Add Competency form) while the new-name box is open. Cancel restores the previous selection; Save selects the new subdomain.
+
+## Manage Competencies wording + published tests are view-only (teacher side)
+- Manage Competencies: removed "(you can add, rename or delete subdomains)" from the page description.
+- **View questions**: tests under "Ready for scores" and "Completed" now have a **View** button that opens a read-only screen with the title, type, term, school year and every question with its choices and answer key.
+- **Published tests can no longer be edited.** The Edit button on "Ready for scores" tests is replaced by View. The server enforces this too: adding, changing or deleting questions, or changing the title/term/school year, of any non-Draft test is rejected (`assessments.js`, `EDITABLE_STATUSES = ['Draft']`). Print and CSV upload still work; deleting a not-yet-scored test is unchanged.
+- Publishing now asks for confirmation, since it locks the questions.
+- No database change.

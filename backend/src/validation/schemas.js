@@ -154,21 +154,33 @@ export const reviewInterventionSchema = z.object({
 // ── Competencies ─────────────────────────────────────────────────────────────
 const termSchema = z.enum(['Term 1', 'Term 2', 'Term 3'], { message: 'term must be Term 1, Term 2 or Term 3.' });
 
-// Competencies are encoded per term: the term is chosen first.
+// Subdomains are an editable per-school list (competency_subdomains). The shape
+// is checked here; that the name is actually in the school's list is checked
+// in the route.
+const subdomainSchema = z.string().trim().min(1, 'subdomain is required').max(80);
+
+export const createSubdomainSchema = z.object({
+  subdomainName: z.string().trim().min(1, 'subdomainName is required').max(80),
+});
+
+// Competencies are encoded per term: the term is chosen first, then the
+// subdomain, then the competency name and short description.
 export const createCompetencySchema = z.object({
   competencyName: z.string().trim().min(1, 'competencyName is required').max(150),
   description:    z.string().trim().max(500).optional().nullable(),
   term:           termSchema,
+  subdomain:      subdomainSchema,
 });
 
 // Name/description edits apply to the competency everywhere. isActive (hide/unhide)
-// applies to ONE term, so it must come with that term.
+// and subdomain apply to ONE term, so they must come with that term.
 export const updateCompetencySchema = z.object({
   competencyName: z.string().trim().min(1).max(150).optional(),
   description:    z.string().trim().max(500).optional().nullable(),
   isActive:       z.boolean().optional(),
+  subdomain:      subdomainSchema.optional(),
   term:           termSchema.optional(),
-}).refine((d) => d.isActive === undefined || d.term !== undefined, { message: 'term is required when changing isActive.', path: ['term'] });
+}).refine((d) => (d.isActive === undefined && d.subdomain === undefined) || d.term !== undefined, { message: 'term is required when changing isActive or subdomain.', path: ['term'] });
 
 export const competencyTermQuerySchema = z.object({ term: termSchema });
 
